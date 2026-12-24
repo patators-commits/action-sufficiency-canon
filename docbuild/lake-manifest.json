@@ -3,7 +3,7 @@
  "packages":
  [{"type": "path",
    "scope": "",
-   "name": "ShannonDmcDecoder",
+   "name": "ActionSufficiency",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
    "dir": "../",
