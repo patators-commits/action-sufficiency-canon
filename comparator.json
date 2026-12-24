@@ -1,0 +1,16 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "ActionSufficiency.monotone_tree_run_compression_and_minimax_floor",
+    "ActionSufficiency.epistemic_liquidity_hyperbola_and_second_touch_caching",
+    "ActionSufficiency.verifiable_disclosure_trap_optimality_and_progressive_surcharge",
+    "ActionSufficiency.sufficiency_tree_synthesis_set_cover_and_black_box_quarantine"
+  ],
+  "definition_names": [],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

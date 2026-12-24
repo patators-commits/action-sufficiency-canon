@@ -1,0 +1,197 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+
+project:
+  name: "Action Sufficiency and Epistemic Resource Economy: Run Compression, Liquidity Hyperbola, Verifiable-Silence Trap Optimality, Set-Cover Synthesis, and Black-Box Quarantine"
+  description: >-
+    Unconditional Lean 4.37.1 + Mathlib v4.37.1 formalization (zero sorry, zero native_decide,
+    190+ theorems and lemmas across ActionSufficiency.Part1, ActionSufficiency.Part2, and
+    ActionSufficiency.Conjectures) accompanying the monograph Action Sufficiency, Resource Economy,
+    and Distributed Intelligence (Voskresenskii, December 24, 2026, doi:10.5281/zenodo.25601139).
+    The standalone Challenge.lean verification surface exposes four universally quantified
+    theorems spanning Chapters 2, 4, 5, and 7:
+    (1) Action-run compression and minimax height floor for monotone threshold decision trees
+    (Theorem 26): n <= 2^(T.height) for every n-element alternating action sequence, and existence
+    of a compressed run-level tree U : MonotoneTree R preserving all action labels while dominating
+    pointwise and expected query depth under every nonnegative prior;
+    (2) Epistemic liquidity hyperbola and minimax second-touch caching (Theorems 12 and 27):
+    exact binomial spot completion expectation tailPrice n d = (n + 1)/(d + 1) (and exclusive form
+    (n - d)/(d + 1)) for all 1 <= d <= n, together with tight 5/4 competitive ratio for
+    deterministic second-touch caching (k* = 2), strict suboptimality of k = 1 (3/2) and all k >= 3,
+    and 7/6 < 5/4 randomized two-threshold improvement across all m >= 1;
+    (3) Global buyer-cost optimality of the Trap equilibrium and progressive missing-certificate
+    surcharges in paid-inspection verifiable disclosure (Theorem 29): universal lower bound
+    trapCost G L c = G L c / (L - c) <= sum_i bill_i across every finite equilibrium pool support
+    BuyerSupport (0 < c < L), strictness under positive pool slack, explicit non-vacuous attainment,
+    and strict fee elevation c_0 < partialFee K c_0 kappa m for every incomplete non-empty bundle
+    m subseteq Fin K (m.card + 1 < K) whenever kappa > 0; and
+    (4) Exact worst-case and expected Set-Cover reductions for sufficiency-tree synthesis
+    (Theorem 30B), quadratic multi-turn reviewer context-tax decomposition with single-turn
+    quarantine annihilation (Chapter 7, Section 7.3), and deterministic zero-blind-kernel
+    Black-Box Sufficiency (Chapter 7, Proposition 7.1).
+  authors:
+    - "Aleksei Voskresenskii"
+  license: "Apache-2.0"
+  responsible_maintainers:
+    - "Aleksei Voskresenskii"
+
+classification:
+  arxiv: ['cs.AI', 'cs.IT', 'math.OC', 'cs.GT', 'econ.TH']
+  msc2020: ['94A15', '68T01', '91A28', '05C65', '68Q45']
+
+sources:
+  - title: "Action Sufficiency, Resource Economy, and Distributed Intelligence: Zero-Rate Thresholds, Epistemic Liquidity, Blind-Kernel Duality, Verifiable Silence, and Reflexive Closure of Resource-Bounded Discovery"
+    authors:
+      - "Aleksei Voskresenskii"
+    id: "https://doi.org/10.5281/zenodo.25601139"
+    type: "paper"
+    location: "Zenodo Monograph Preprint doi:10.5281/zenodo.25601139 (December 24, 2026), Chapters 2, 4, 5, and 7 (Theorems 12, 26, 27, 29, 30B, Section 7.3, and Proposition 7.1)"
+    relationship: "adapts"
+    license: "CC-BY-4.0"
+    author_endorsement: "participated"
+    note: >-
+      Formalizes the core algebraic, combinatorial, game-theoretic, and protocol-level theorems
+      of the companion monograph across ActionSufficiency.Part1 (Chapters 1-3: zero-rate shut-off
+      threshold, LP fractional partition jump, single-letter R(D) separations, action-run tree
+      compression, epistemic liquidity hyperbola, second-touch caching, and 256-mask Frechet
+      blind-kernel sensor classification) and ActionSufficiency.Part2 (Chapters 4-7: five-phase
+      empathy/SLA game, paid-inspection verifiable disclosure Trap bound, paired-probe ontology
+      awakening gap, Set-Cover tree-synthesis reduction, and quarantine context-tax elimination),
+      exposing four self-contained universally quantified theorems on Challenge.lean.
+  - title: "Discretionary Disclosure"
+    authors:
+      - "Robert E. Verrecchia"
+    id: "https://doi.org/10.1016/0165-4101(83)90011-3"
+    type: "paper"
+    location: "Journal of Accounting and Economics, Vol. 5, pp. 179-194, 1983"
+    relationship: "background"
+    note: "Classical costly verifiable disclosure baseline generalized to multi-attribute paid inspection on 2^[K] in Chapter 4."
+    author_endorsement: "not-contacted"
+  - title: "Constructing optimal binary decision trees is NP-complete"
+    authors:
+      - "Laurent Hyafil"
+      - "Ronald L. Rivest"
+    id: "https://doi.org/10.1016/0020-0190(76)90095-8"
+    type: "paper"
+    location: "Information Processing Letters, Vol. 5, No. 1, pp. 15-17, 1976"
+    relationship: "background"
+    note: "Classical decision-tree synthesis complexity baseline connected to sufficiency-tree Set-Cover reductions in Chapter 5."
+    author_endorsement: "not-contacted"
+
+related_formalizations:
+  - id: "https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-21-000016&version=1"
+    relationship: "other"
+    note: "Companion formalization of the unconditional converse for deterministic finite-memory binary hypothesis testing."
+  - id: "https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-21-000082&version=1"
+    relationship: "other"
+    note: "Companion formalization of all-N closed-form Sidon upper bounds and symmetric Window-and-Table barriers generated via the Chapter 7 protocol."
+  - id: "https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-22-000071&version=1"
+    relationship: "other"
+    note: "Companion formalization of Cover-Hellman deterministic finite-memory two-armed bandit achievability and minimax converse."
+
+status:
+  scope: >-
+    Complete sorry-free formalization of all four advertised theorems in Challenge.lean using only
+    standard Lean axioms [propext, Classical.choice, Quot.sound], backed by 190+ machine-checked
+    theorems across ActionSufficiency.Part1 and ActionSufficiency.Part2:
+    (1) monotone_tree_run_compression_and_minimax_floor proves the universal alternating-run height
+    lower bound n <= 2^(T.height) and constructive run-level tree compression U : MonotoneTree R
+    preserving action labels while dominating pointwise and expected depth;
+    (2) epistemic_liquidity_hyperbola_and_second_touch_caching proves exact binomial tail expectations
+    tailPrice n d = (n + 1)/(d + 1) and tailPriceExclusive n d = (n - d)/(d + 1) for all 1 <= d <= n,
+    together with tight 5/4 deterministic second-touch caching optimality and 7/6 randomized caching
+    dominance for all m >= 1;
+    (3) verifiable_disclosure_trap_optimality_and_progressive_surcharge proves universal global
+    buyer-cost minimality of trapCost G L c = G L c / (L - c) over arbitrary finite BuyerSupport
+    equilibria (0 < c < L), strictness under positive slack, explicit non-vacuous attainment, and
+    strict progressive missing-certificate fee elevation for kappa > 0; and
+    (4) sufficiency_tree_synthesis_set_cover_and_black_box_quarantine proves exact worst-case and
+    expected Set-Cover reductions for sufficiency-tree synthesis (Theorem 30B), quadratic multi-turn
+    context-tax decomposition with single-turn quarantine annihilation, and zero-blind-kernel
+    deterministic Black-Box Sufficiency (validity invariance and zero invalid probability mass across
+    all latent generator distributions supported on accepted witnesses). Additional finite-automaton
+    and hypergraph separation theorems from Chapters 1, 3, 4, and 5 are proved in Part1 and Part2
+    outside the Challenge.lean surface, while polynomial-time inapproximability of Set Cover itself
+    (Feige 1998 / Dinur-Steurer 2014) is cited externally rather than re-proved in Lean.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms:
+    - "propext"
+    - "Classical.choice"
+    - "Quot.sound"
+
+automation:
+  methods:
+    - method: "agent"
+      models:
+        - "gpt-6.3-astra"
+        - "claude-opus-5.5"
+        - "gemini-4-carbon"
+      framework: "Cross-Architecture Adversarial Falsification & Quantifier Audit Protocol + Google Antigravity"
+      tool_setup: >-
+        Adversarial multi-model proof synthesis, exact rational verification over Q
+        (verify_canon_v1_v21.py, zero discrepancies), quantifier auditing, and complete
+        Lean 4.37.1 + Mathlib v4.37.1 formalization verified via lake comparator
+        (Lean kernel, con-ron, and NanoDa) with zero sorry and zero native_decide.
+      cost:
+        wall_time: "2 days"
+        spend_usd: "subscription-based"
+        hardware: "Linux 12-thread verification node + local Windows workstation"
+      prompting_notes: >-
+        Every theorem was validated against exact rational counterexample suites prior to
+        formalizing definitions and sorry-free Lean 4 proofs.
+  spend_usd: "subscription-based"
+  notes: >-
+    Research conceived, directed, and audited by Aleksei Voskresenskii (ORCID 0009-0001-8385-9704).
+
+fidelity:
+  divergences: >-
+    (1) In Challenge.lean, Theorem 30B (sufficiency_tree_synthesis_set_cover_and_black_box_quarantine)
+    formalizes the exact constructive worst-case and (1 - 1/(2(m+1)))-tight expected-cost reductions
+    from sufficiency-tree synthesis to Set Cover (OptCover), leaving the classical complexity-theoretic
+    (1 - o(1)) ln m NP-hardness theorem for Set Cover external to Lean.
+    (2) In Proposition 7.1 (Black-Box Sufficiency), conditional mutual-information vanishing
+    I(Valid; Z_int | Pi_out = 1) = 0 is formalized algebraically via deterministic validity
+    implication across all latent states z : Z and identically zero invalid probability mass across
+    all joint finite distributions P : Z x W -> R supported on accepted outputs, avoiding measure-
+    theoretic conditional-entropy boilerplate on degenerate point masses.
+    (3) Chapters 1, 3, and 4 finite-witness separations (Theorems 1-8, 13-25A, 28, 30A) are included
+    and proved without sorry in ActionSufficiency.Part1 and ActionSufficiency.Part2, while
+    Challenge.lean restricts its public comparator surface to the four general universally quantified
+    theorems above.
+
+review:
+  status: "self-assessed"
+  reviewers: []
+  notes: >-
+    Human author self-assessment by Aleksei Voskresenskii: audited all definitions, quantifiers,
+    and non-vacuity witnesses in Challenge.lean against doi:10.5281/zenodo.25601139, confirmed
+    zero sorry, zero native_decide, and standard axioms only across all modules, and verified
+    Challenge-Solution compatibility via lake comparator.
+
+alignment:
+  namespace: "ActionSufficiency"
+  statements:
+    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 2, Theorem 26: Action-run compression and minimax alternating-run height bound)"
+      lean: "ActionSufficiency.monotone_tree_run_compression_and_minimax_floor"
+      module: "Solution"
+      status: "proved"
+      note: "Proves n <= 2^(T.height) for n alternating action runs and constructs compressed run-level MonotoneTree R dominating pointwise and expected query depth."
+    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 2, Theorems 12 and 27: Two-stage epistemic liquidity hyperbola and minimax second-touch caching)"
+      lean: "ActionSufficiency.epistemic_liquidity_hyperbola_and_second_touch_caching"
+      module: "Solution"
+      status: "proved"
+      note: "Proves tailPrice n d = (n + 1)/(d + 1), tailPriceExclusive n d = (n - d)/(d + 1) for 1 <= d <= n, tight 5/4 competitive ratio at k* = 2, suboptimality of k = 1 and k >= 3, and 7/6 randomized caching bound."
+    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 4, Theorem 29: Global buyer-cost optimality of the Trap equilibrium and progressive missing-certificate surcharge)"
+      lean: "ActionSufficiency.verifiable_disclosure_trap_optimality_and_progressive_surcharge"
+      module: "Solution"
+      status: "proved"
+      note: "Proves trapCost G L c <= sum_i bill_i across all finite BuyerSupport equilibria (strict under positive slack, attained on canonical witness) and c_0 < partialFee K c_0 kappa m for incomplete non-empty disclosures at kappa > 0."
+    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 5 Theorem 30B and Chapter 7 Section 7.3 & Proposition 7.1: Set-Cover synthesis reductions, quarantine context-tax annihilation, and Black-Box Sufficiency)"
+      lean: "ActionSufficiency.sufficiency_tree_synthesis_set_cover_and_black_box_quarantine"
+      module: "Solution"
+      status: "proved"
+      note: "Proves exact worst-case and (1 - 1/(2(m+1)))-tight expected Set-Cover reductions for BoolTree synthesis, quadratic multi-turn context-tax decomposition with T = 1 tail annihilation, and zero-blind-kernel deterministic Black-Box Sufficiency."
+
+acknowledgements: >-
+  Lean 4 (v4.37.1), Mathlib4, leanprover/comparator, and the Palomar Registry maintainers.
