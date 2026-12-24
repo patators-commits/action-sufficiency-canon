@@ -111,7 +111,7 @@
    "configFile": "lakefile.toml"
   }
  ],
- "name": "ShannonDmcDecoder",
+ "name": "ActionSufficiency",
  "lakeDir": ".lake",
  "fixedToolchain": false
 }
