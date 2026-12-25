@@ -4,6 +4,8 @@ public import ActionSufficiency.Defs
 public import ActionSufficiency.Part1
 public import ActionSufficiency.Part2
 public import ActionSufficiency.Conjectures
+public import ActionSufficiency.CanonDefs
+public import ActionSufficiency.CanonProofs
 
 @[expose] public section
 

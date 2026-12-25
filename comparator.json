@@ -2,10 +2,10 @@
   "challenge_module": "Challenge",
   "solution_module": "Solution",
   "theorem_names": [
-    "ActionSufficiency.monotone_tree_run_compression_and_minimax_floor",
-    "ActionSufficiency.epistemic_liquidity_hyperbola_and_second_touch_caching",
-    "ActionSufficiency.verifiable_disclosure_trap_optimality_and_progressive_surcharge",
-    "ActionSufficiency.sufficiency_tree_synthesis_set_cover_and_black_box_quarantine"
+    "ActionSufficiency.sgsd_conflict_greedy_decision_tree_synthesis",
+    "ActionSufficiency.prefix_storage_and_shifted_rent_minimax",
+    "ActionSufficiency.verifiable_disclosure_imitation_pbe_characterization",
+    "ActionSufficiency.trace_step_soundness_and_audit_allocation_minimax"
   ],
   "definition_names": [],
   "permitted_axioms": [
