@@ -1691,7 +1691,7 @@ theorem discrete_budget_comparison (m : ℕ) (hm : 0 < m)
 
 end Audit
 
-theorem minimax_trace_audit_game_characterization :
+theorem minimax_trace_audit_game_characterization_v3 :
     (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) (x : Audit.Trace X n),
       (∀ i, F i (x i.castSucc) = x i.succ) → x (Fin.last n) = Audit.foldTrace n F (x 0)) ∧
     (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n} {i : Fin n},

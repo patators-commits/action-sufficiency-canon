@@ -315,6 +315,23 @@ def Threshold {X : Type*} {n : ℕ} (F : Dynamics X n) (e : ℝ) (c : Fin n → 
   ∀ P, Safe F P e (1 / 2) →
     (∀ k, Cap P k → t ≤ k) ∧ (∀ b, Paid P c b → B ≤ b)
 
+def StepCap {n : ℕ} (P : Policy n) (k : ℕ) : Prop :=
+  ∀ s i, P.R s i ≤ k
+
+def Det {n : ℕ} (P : Policy n) : Prop :=
+  ∃ r : Fin n → ℕ, ∀ s, 0 < P.w s → P.R s = r
+
+noncomputable def repRate (e : ℝ) (k : ℕ) (a : ℝ) : ℝ :=
+  (k : ℝ) + (a - (1 - e ^ k)) / ((1 - e) * e ^ k)
+
+def BestRep {X : Type*} {n : ℕ} (F : Dynamics X n) (e : ℝ) (_k : ℕ) (a : ℝ)
+    (c : Fin n → ℝ) (V : ℝ) : Prop :=
+  (∃ P : Policy n, Safe F P e a ∧ cost P c = V) ∧
+  (∀ P : Policy n, Safe F P e a → V ≤ cost P c)
+
+noncomputable def visCount {X : Type*} {n : ℕ} (F : Dynamics X n) : ℕ :=
+  (Finset.univ.filter (Visible F)).card
+
 end Audit
 end
 

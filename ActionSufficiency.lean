@@ -6,6 +6,7 @@ public import ActionSufficiency.Part2
 public import ActionSufficiency.Conjectures
 public import ActionSufficiency.CanonDefs
 public import ActionSufficiency.CanonProofs
+public import ActionSufficiency.AuditRepProofs
 
 @[expose] public section
 

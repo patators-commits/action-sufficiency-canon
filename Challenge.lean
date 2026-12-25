@@ -352,6 +352,23 @@ def Threshold {X : Type*} {n : ℕ} (F : Dynamics X n) (e : ℝ) (c : Fin n → 
   ∀ P, Safe F P e (1 / 2) →
     (∀ k, Cap P k → t ≤ k) ∧ (∀ b, Paid P c b → B ≤ b)
 
+def StepCap {n : ℕ} (P : Policy n) (k : ℕ) : Prop :=
+  ∀ s i, P.R s i ≤ k
+
+def Det {n : ℕ} (P : Policy n) : Prop :=
+  ∃ r : Fin n → ℕ, ∀ s, 0 < P.w s → P.R s = r
+
+noncomputable def repRate (e : ℝ) (k : ℕ) (a : ℝ) : ℝ :=
+  (k : ℝ) + (a - (1 - e ^ k)) / ((1 - e) * e ^ k)
+
+def BestRep {X : Type*} {n : ℕ} (F : Dynamics X n) (e : ℝ) (_k : ℕ) (a : ℝ)
+    (c : Fin n → ℝ) (V : ℝ) : Prop :=
+  (∃ P : Policy n, Safe F P e a ∧ cost P c = V) ∧
+  (∀ P : Policy n, Safe F P e a → V ≤ cost P c)
+
+noncomputable def visCount {X : Type*} {n : ℕ} (F : Dynamics X n) : ℕ :=
+  (Finset.univ.filter (Visible F)).card
+
 end Audit
 end
 
@@ -449,51 +466,118 @@ theorem verifiable_disclosure_imitation_pbe_characterization :
         g.buyerLoss s = min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))) := by
   sorry
 
-/-- **Game-Theoretic Minimax `N`-Step Trace-Audit Characterization (`Audit.Policy` vs. `Audit.Bad`)**:
-for transition dynamics `F : Audit.Dynamics X n` and randomized schedule-lottery audit policies
-`P : Audit.Policy n` under per-query false-negative rate `e ∈ [0, 1)`:
-(1) **Soundness & Masked Single-Fault Isolation**: local step validity implies global folded trace
-validity, every visible fault index `Audit.Visible F i` admits a masked single-fault invalid trace
-(`∀ j, Audit.Fault F z j ↔ j = i`), and concrete Boolean dynamics satisfy `Audit.Rich (Audit.stay n)`;
-(2) **General Minimax Saddle Point & Under-Budget Evasion**: for every positive step-cost profile
-`c : Fin n → ℝ`, `Audit.Best F e a c (∑ i, Audit.target F (a / (1 - e)) i * c i)` holds across all
-`a ∈ (0, 1 - e]`, while under `Audit.Rich F` any policy spending `< (a / (1 - e)) * ∑ i, c i` fails
-to achieve worst-case detection `a` against a constructively isolated single-fault invalid trace at
-`argmin_i (Audit.mean P i)`;
-(3) **Minimax Stateful-Reingestion vs. Isolated Expected-Cost Comparison**: under `Audit.Rich F`
-(`0 < n`), minimax optimal expected audit cost equals `(a / (1 - e)) * (n * D)` for isolated step
-verification (`Audit.iso n D`) and `(a / (1 - e)) * Audit.totalState n D L` for stateful prefix
-reingestion (`Audit.state n D L`), yielding exact minimax budget ratio `1 + (n - 1) * L / (2 * D)`;
-and
-(4) **Exact Deterministic Query/Token-Cap Minimax Thresholds**: on even horizons `n = 2 * m` (`0 < m`),
-`1 / 2` worst-case fault-detection reliability under deterministic query/token caps (`Audit.Threshold`)
-requires minimum query cap `2 * m` and budget `Audit.totalState (2 * m) D L` at `e = 1 / 2` (stateful)
-versus query cap `m` and budget `m * D` at `e = 0` (noiseless isolated), yielding exact minimax
-deterministic-cap budget ratio `2 + (2 * m - 1) * L / D`. -/
+/-- **All-Reliability Repeated-Inspection Game-Theoretic Minimax `N`-Step Trace-Audit Characterization (`Audit.Policy` vs. `Audit.Bad`)**:
+for transition dynamics `F : Audit.Dynamics X n` and randomized integer-multiplicity schedule-lottery
+audit policies `P : Audit.Policy n` under per-query false-negative rate `e ∈ [0, 1)`:
+(1) **Soundness, Masked Single-Fault Isolation, Echelon Partition of `(0, 1)` & Multiplicity-Cap Impossibility**:
+local step validity implies global folded trace validity, every visible fault index `Audit.Visible F i`
+admits a masked single-fault invalid trace (`∀ j, Audit.Fault F z j ↔ j = i`, with `Audit.Rich (Audit.stay n)`),
+every target reliability `a ∈ (0, 1)` at `e ∈ (0, 1)` falls in a unique multiplicity echelon
+`1 - e ^ k ≤ a < 1 - e ^ (k + 1)`, and no `k`-bounded policy (`Audit.StepCap P k`) can achieve
+`Audit.Safe F P e a` whenever `1 - e ^ k < a` and `∃ i, Audit.Visible F i`;
+(2) **Discrete Concave Supporting-Line Duality & Strict Superlinear Convex-Envelope Penalty**:
+`1 - e ^ r ≤ (1 - e ^ k) + (r - k) * ((1 - e) * e ^ k)` holds for all `r : ℕ` (with equality at `e > 0`
+**if and only if** `r ∈ {k, k + 1}`), the piecewise-linear convex-envelope rate
+`Audit.repRate e k a = k + (a - (1 - e ^ k)) / ((1 - e) * e ^ k)` maximizes `Audit.repRate e j a` over all `j : ℕ`,
+and `a / (1 - e) < Audit.repRate e k a ↔ 1 - e < a`;
+(3) **All-Echelon Minimax Saddle Point `Audit.BestRep`, `{k, k + 1}` Support Rigidity & Under-Budget Evasion**:
+for every echelon `1 - e ^ k ≤ a ≤ 1 - e ^ (k + 1)` (`k = 0 ∨ 0 < e`) and positive costs `c i > 0`,
+`Audit.BestRep F e k a c V` holds at `V = ∑ i, Audit.target F (Audit.repRate e k a) i * c i` with
+mean uniqueness `Audit.cost P c = V ↔ ∀ i, Audit.mean P i = Audit.target F (Audit.repRate e k a) i`
+and branch-wise `{k, k + 1}` support concentration (`0 < e`), while under `Audit.Rich F` any policy spending
+`< Audit.repRate e k a * ∑ i, c i` fails against a constructively isolated single-fault trace at
+`argmin_i (Audit.mean P i)` (preserving expected-cost stateful vs. isolated minimax ratio
+`1 + (n - 1) * L / (2 * D)` across all echelons `k : ℕ`); and
+(4) **Deterministic vs. Randomized Per-Schedule Query/Cost Caps & Sharp `3 / 2` Joint `Cap ∧ Paid` Supremum**:
+characterizes exact deterministic (`Audit.Det`) thresholds `(k + 1) * Audit.visCount F`, proves that
+randomized per-schedule query cap obeys `⌈Audit.visCount F * Audit.repRate e k a⌉ ≤ T`, constructs via
+Abel-summation shifted rounding a joint optimal policy satisfying both exact `minCap` and
+`B_joint < (1 + 1 / (k + 1)) * B_free ≤ (3 / 2) * B_free` (`1 ≤ k`), proves sharpness `(3N + 6)/(2N + 6) = 3/2 - 3/(2N + 6) → 3/2`
+on `Audit.stay (N + 1)`, and recovers the even-horizon deterministic-cap ratio `2 + (2m - 1) * L / D`. -/
 theorem minimax_trace_audit_game_characterization :
-    (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) (x : Audit.Trace X n),
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (x : Audit.Trace X n),
       (∀ i, F i (x i.castSucc) = x i.succ) → x (Fin.last n) = Audit.foldTrace n F (x 0)) ∧
-    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n} {i : Fin n},
+    (∀ {X : Type} {n : ℕ} {F : Audit.Dynamics X n} {i : Fin n},
       Audit.Visible F i → ∃ z, Audit.Bad F z ∧ ∀ j, Audit.Fault F z j ↔ j = i) ∧
     (∀ n : ℕ, Audit.Rich (Audit.stay n)) ∧
-    (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) {e a : ℝ},
-      (0 ≤ e ∧ e < 1) → (0 < a ∧ a ≤ 1 - e) →
-      ∀ (c : Fin n → ℝ), (∀ i, 0 < c i) →
-        Audit.Best F e a c (∑ i, Audit.target F (a / (1 - e)) i * c i)) ∧
-    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n},
-      0 < n → Audit.Rich F → ∀ {e a : ℝ}, (0 ≤ e ∧ e < 1) →
-      ∀ (P : Audit.Policy n) (c : Fin n → ℝ), (∀ i, 0 < c i) →
-        Audit.cost P c < a / (1 - e) * ∑ i, c i →
-        ∃ i x, (∀ j, Audit.mean P i ≤ Audit.mean P j) ∧ Audit.Bad F x ∧
-          (∀ j, Audit.Fault F x j ↔ j = i) ∧ Audit.detect F P e x < a) ∧
-    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n},
-      0 < n → Audit.Rich F → ∀ {e a D L : ℝ},
-      (0 ≤ e ∧ e < 1) → (0 < a ∧ a ≤ 1 - e) → 0 < D → 0 ≤ L →
-      Audit.Best F e a (Audit.iso n D) (a / (1 - e) * ((n : ℝ) * D)) ∧
-      Audit.Best F e a (Audit.state n D L) (a / (1 - e) * Audit.totalState n D L) ∧
-      (a / (1 - e) * Audit.totalState n D L) / (a / (1 - e) * ((n : ℝ) * D)) =
-        1 + ((n : ℝ) - 1) * L / (2 * D)) ∧
-    (∀ {X : Type*} (m : ℕ), 0 < m → ∀ {G : Audit.Dynamics X (2 * m)},
+    (∀ e a : ℝ, 0 < e → e < 1 → 0 < a → a < 1 →
+      ∃ k : ℕ, 1 - e ^ k ≤ a ∧ a < 1 - e ^ (k + 1)) ∧
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (P : Audit.Policy n) (e a : ℝ) (k : ℕ),
+      0 ≤ e → e < 1 → 1 - e ^ k < a → (∃ i, Audit.Visible F i) → Audit.StepCap P k →
+      ¬ Audit.Safe F P e a) ∧
+    (∀ (e : ℝ) (k r : ℕ), 0 ≤ e → e < 1 →
+      1 - e ^ r ≤ (1 - e ^ k) + ((r : ℝ) - (k : ℝ)) * ((1 - e) * e ^ k)) ∧
+    (∀ (e : ℝ) (k r : ℕ), 0 < e → e < 1 →
+      (1 - e ^ r = (1 - e ^ k) + ((r : ℝ) - (k : ℝ)) * ((1 - e) * e ^ k) ↔
+        r = k ∨ r = k + 1)) ∧
+    (∀ (e a : ℝ) (k j : ℕ), 0 < e → e < 1 → 1 - e ^ k ≤ a → a ≤ 1 - e ^ (k + 1) →
+      Audit.repRate e j a ≤ Audit.repRate e k a) ∧
+    (∀ (e a : ℝ) (k : ℕ), 0 ≤ e → e < 1 → (k = 0 ∨ 0 < e) →
+      1 - e ^ k ≤ a → a ≤ 1 - e ^ (k + 1) → 0 < a →
+      a / (1 - e) ≤ Audit.repRate e k a ∧ (k : ℝ) ≤ Audit.repRate e k a ∧
+      (a / (1 - e) < Audit.repRate e k a ↔ 1 - e < a)) ∧
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (e a : ℝ) (k : ℕ) (c : Fin n → ℝ),
+      0 ≤ e → e < 1 → (k = 0 ∨ 0 < e) →
+      1 - e ^ k ≤ a → a ≤ 1 - e ^ (k + 1) → (∀ i, 0 < c i) →
+      let V := ∑ i, Audit.target F (Audit.repRate e k a) i * c i
+      Audit.BestRep F e k a c V ∧
+      (∀ P : Audit.Policy n, Audit.Safe F P e a →
+        (Audit.cost P c = V ↔ ∀ i, Audit.mean P i = Audit.target F (Audit.repRate e k a) i)) ∧
+      (0 < e → ∀ P : Audit.Policy n, Audit.Safe F P e a → Audit.cost P c = V →
+        ∀ s, 0 < P.w s → ∀ i,
+          (Audit.Visible F i → P.R s i = k ∨ P.R s i = k + 1) ∧
+          (¬ Audit.Visible F i → P.R s i = 0))) ∧
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (P : Audit.Policy n) (e a : ℝ) (k : ℕ)
+        (c : Fin n → ℝ),
+      0 < n → Audit.Rich F → 0 ≤ e → e < 1 → (k = 0 ∨ 0 < e) →
+      (∀ i, 0 < c i) → Audit.cost P c < Audit.repRate e k a * ∑ i, c i →
+      ∃ i₀ : Fin n, (∀ j, Audit.mean P i₀ ≤ Audit.mean P j) ∧
+        ∃ x, Audit.Bad F x ∧ (∀ j, Audit.Fault F x j ↔ j = i₀) ∧ Audit.detect F P e x < a) ∧
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (e a D L : ℝ) (k : ℕ),
+      0 < n → Audit.Rich F → 0 < D → 0 ≤ L →
+      0 ≤ e → e < 1 → (k = 0 ∨ 0 < e) →
+      1 - e ^ k ≤ a → a ≤ 1 - e ^ (k + 1) → 0 < a →
+      let Viso := Audit.repRate e k a * ∑ i, Audit.iso n D i
+      let Vstate := Audit.repRate e k a * ∑ i, Audit.state n D L i
+      Audit.BestRep F e k a (Audit.iso n D) Viso ∧
+      Audit.BestRep F e k a (Audit.state n D L) Vstate ∧
+      Vstate / Viso = 1 + ((n : ℝ) - 1) * L / (2 * D)) ∧
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (e a : ℝ) (k : ℕ) (c : Fin n → ℝ),
+      0 < e → e < 1 → 1 - e ^ k < a → a ≤ 1 - e ^ (k + 1) → (∀ i, 0 < c i) →
+      (∃ P : Audit.Policy n, Audit.Det P ∧ Audit.Safe F P e a ∧
+        Audit.Cap P ((k + 1) * Audit.visCount F) ∧
+        Audit.Paid P c (((k + 1 : ℕ) : ℝ) * ∑ i, Audit.target F 1 i * c i)) ∧
+      (∀ P : Audit.Policy n, Audit.Det P → Audit.Safe F P e a →
+        (∀ T, Audit.Cap P T → (k + 1) * Audit.visCount F ≤ T) ∧
+        (∀ B, Audit.Paid P c B → ((k + 1 : ℕ) : ℝ) * ∑ i, Audit.target F 1 i * c i ≤ B))) ∧
+    (∀ {X : Type} {n : ℕ} (F : Audit.Dynamics X n) (e a : ℝ) (k : ℕ) (c : Fin n → ℝ),
+      0 ≤ e → e < 1 → (k = 0 ∨ 0 < e) →
+      1 - e ^ k ≤ a → a ≤ 1 - e ^ (k + 1) → 0 < a →
+      (∃ i, Audit.Visible F i) → (∀ i, 0 < c i) →
+      (∀ P : Audit.Policy n, Audit.Safe F P e a → ∀ T, Audit.Cap P T →
+        Nat.ceil ((Audit.visCount F : ℝ) * Audit.repRate e k a) ≤ T) ∧
+      (∀ P_free : Audit.Policy n, Audit.Safe F P_free e a → ∀ B_free : ℝ,
+        Audit.Paid P_free c B_free →
+        ∃ P_joint : Audit.Policy n, ∃ B_joint : ℝ,
+          Audit.Safe F P_joint e a ∧
+          Audit.cost P_joint c = ∑ i, Audit.target F (Audit.repRate e k a) i * c i ∧
+          Audit.Cap P_joint (Nat.ceil ((Audit.visCount F : ℝ) * Audit.repRate e k a)) ∧
+          Audit.Paid P_joint c B_joint ∧
+          B_joint < (1 + 1 / ((k : ℝ) + 1)) * B_free ∧
+          (1 ≤ k → B_joint < (3 / 2 : ℝ) * B_free))) ∧
+    (∀ N : ℕ, 3 ≤ N →
+      let aN : ℝ := (2 * (N : ℝ) + 3) / (4 * ((N : ℝ) + 1))
+      let cN : Fin (N + 1) → ℝ := fun i => if i.val < N then 1 else (N : ℝ) + 3
+      (∃ P_free : Audit.Policy (N + 1),
+        Audit.Safe (Audit.stay (N + 1)) P_free (1 / 2) aN ∧
+        Audit.Paid P_free cN (2 * (N : ℝ) + 6)) ∧
+      (∀ P_joint : Audit.Policy (N + 1),
+        Audit.Safe (Audit.stay (N + 1)) P_joint (1 / 2) aN →
+        Audit.Cap P_joint (Nat.ceil ((Audit.visCount (Audit.stay (N + 1)) : ℝ) *
+          Audit.repRate (1 / 2) 1 aN)) →
+        ∀ B : ℝ, Audit.Paid P_joint cN B → 3 * (N : ℝ) + 6 ≤ B) ∧
+      (3 * (N : ℝ) + 6) / (2 * (N : ℝ) + 6) = 3 / 2 - 3 / (2 * (N : ℝ) + 6)) ∧
+    (∀ {X : Type} (m : ℕ), 0 < m → ∀ {G : Audit.Dynamics X (2 * m)},
       Audit.Rich G → ∀ {D L : ℝ}, 0 < D → 0 ≤ L →
       Audit.Threshold G (1 / 2) (Audit.state (2 * m) D L) (2 * m)
         (Audit.totalState (2 * m) D L) ∧

@@ -30,16 +30,17 @@ project:
     proves strict singleton-message obstruction claimedMinimum() < c = buyerLoss when no non-silent
     certificate exists, and constructs explicit DisclosurePBE profiles attaining both branches
     whenever a non-silent certificate t != m0 exists; and
-    (4) Game-theoretic minimax N-step trace-audit characterization (Audit.Policy vs. Audit.Bad):
-    formalizes randomized schedule-lottery audit strategies against adversarial globally invalid
-    transition traces, proves deterministic local-to-global soundness and masked single-fault
-    isolation on visible fault indices (realized on Boolean stay dynamics), establishes the exact
-    minimax expected-cost saddle point Best F e a c and strict under-budget single-fault evasion
-    for arbitrary positive step-cost profiles c, and derives the exact minimax optimal budget
-    comparison between stateful prefix-reingestion (c_i = D + i L) and isolated step verification
-    (c_i = D) both in expectation (1 + (n - 1) L / (2 D)) and under deterministic query/token caps
-    (Threshold, yielding T* = 2m at e = 1/2 vs. T* = m at e = 0 on n = 2m and ratio
-    2 + (2m - 1) L / D).
+    (4) All-reliability repeated-inspection minimax N-step trace-audit characterization
+    (Audit.Policy vs. Audit.Bad across all target reliabilities a in (0, 1)): partitions (0, 1)
+    into multiplicity echelons 1 - e^k <= a < 1 - e^(k+1) with StepCap P k impossibility above
+    1 - e^k, proves discrete concave supporting-line duality with {k, k + 1} equality rigidity and
+    the piecewise-linear convex-envelope rate repRate(e, k, a) = k + (a - (1 - e^k))/((1 - e)e^k)
+    (strictly superlinear iff 1 - e < a), establishes the all-echelon minimax saddle BestRep with
+    {k, k + 1} branch support concentration and under-budget single-fault evasion (preserving
+    expected stateful vs. isolated ratio 1 + (n - 1)L/(2D) across all echelons k), and proves via
+    Abel-summation shifted rounding the sharp 3/2 randomized joint Cap-and-Paid supremum
+    B_joint < (1 + 1/(k + 1)) B_free <= (3/2) B_free (k >= 1) with asymptotic attainment
+    (3N + 6)/(2N + 6) -> 3/2 on stay(N + 1).
   authors:
     - "Aleksei Voskresenskii"
   license: "Apache-2.0"
@@ -218,7 +219,7 @@ alignment:
       lean: "ActionSufficiency.minimax_trace_audit_game_characterization"
       module: "Solution"
       status: "proved"
-      note: "Proves local-to-global soundness, masked single-fault isolation, exact minimax expected-cost saddle point Best F e a c and under-budget single-fault evasion across all Audit.Policy n, and exact minimax stateful vs. isolated budget ratios in expectation (1 + (n - 1) L / (2 D)) and under deterministic caps (2 + (2m - 1) L / D)."
+      note: "Proves local-to-global soundness, masked single-fault isolation, exact minimax expected-cost saddle point Best F e a c and under-budget single-fault evasion across all Audit.Policy n, all-echelon repeated-inspection convex-envelope minimax saddle BestRep with {k, k + 1} branch support rigidity across all a in (0, 1), and the sharp 3/2 randomized joint Cap-and-Paid supremum B_joint < (1 + 1/(k + 1)) B_free <= (3/2) B_free."
 
 acknowledgements: >-
   Lean 4 (v4.37.1), Mathlib4, leanprover/comparator, and the Palomar Registry maintainers.
