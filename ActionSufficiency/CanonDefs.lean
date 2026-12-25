@@ -12,6 +12,7 @@ public import Mathlib.Data.Nat.Find
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.BigOperators.Fin
 
 @[expose] public section
 
@@ -89,15 +90,37 @@ def pairGame : Game Unit where
 end Game
 end SGSD
 
-namespace Prefix
+namespace Storage
 
-def PrefixTail (n r : ℕ) (S : Finset ℕ) : Prop :=
-  ∀ x ∈ S, x < n - r
+def mark (k : ℕ) {n : ℕ} (i : Fin n) : ℕ :=
+  if i.val < k then 1 else 0
 
-noncomputable def completionEdges (n : ℕ) (S : Finset ℕ) : ℕ :=
-  ∑ r ∈ range n, if PrefixTail n (r + 1) S then 1 else 0
+/-- Admissible `K`-checkpoint materialization layout partitioning `n + 1` chain vertices
+(the free root plus `n` positive query targets) into `K + 1` contiguous segment gaps
+(`0`-length gaps encode unused checkpoint slots). -/
+structure Layout (n K : ℕ) where
+  gap : Fin (K + 1) → ℕ
+  total : ∑ i, gap i = n + 1
 
-end Prefix
+def spacedGap (n K : ℕ) (i : Fin (K + 1)) : ℕ :=
+  (n + 1) / (K + 1) + mark ((n + 1) % (K + 1)) i
+
+def edgeGap (n : ℕ) (i : Fin 2) : ℕ :=
+  if i.val = 0 then 1 else n
+
+noncomputable def work {n K : ℕ} (P : Layout n K) : ℝ :=
+  ∑ i, ∑ j : Fin (P.gap i), (j.val : ℝ)
+
+def balanced {n K : ℕ} (P : Layout n K) : Prop :=
+  ∀ i, P.gap i = (n + 1) / (K + 1) ∨ P.gap i = (n + 1) / (K + 1) + 1
+
+noncomputable def bound (n K : ℕ) : ℝ :=
+  let q := (((n + 1) / (K + 1) : ℕ) : ℝ)
+  q * ((n + 1 : ℕ) : ℝ) - ((K + 1 : ℕ) : ℝ) * (q * (q + 1) / 2)
+
+abbrev InclusiveLayout (s h : ℕ) := Layout (s - 1) (h - 1)
+
+end Storage
 
 namespace Rent
 
@@ -212,13 +235,87 @@ def singletonInspection (β : Type) : DisclosureStrategy β Unit where
 
 end DisclosureGame
 
-def foldTrace {X : Type*} : (N : ℕ) → (Fin N → X → X) → X → X
-  | 0 => fun _ => id
-  | n + 1 => fun F z => F (Fin.last n) (foldTrace n (fun i => F i.castSucc) z)
+namespace Audit
 
-def missZero {N : ℕ} (r : Fin N → ℕ) : ℕ :=
-  ((univ : Finset (Fin N)).filter fun i => r i = 0).card
+abbrev Dynamics (X : Type*) (n : ℕ) := Fin n → X → X
+abbrev Trace (X : Type*) (n : ℕ) := Fin (n + 1) → X
 
+def walk {X : Type*} {n : ℕ} (F : Dynamics X n) (a : X) : ℕ → X
+  | 0 => a
+  | k + 1 => if h : k < n then F ⟨k, h⟩ (walk F a k) else a
+
+def foldTrace {X : Type*} (n : ℕ) (F : Dynamics X n) (a : X) : X :=
+  walk F a n
+
+def Bad {X : Type*} {n : ℕ} (F : Dynamics X n) (x : Trace X n) : Prop :=
+  x (Fin.last n) ≠ foldTrace n F (x 0)
+
+def Fault {X : Type*} {n : ℕ} (F : Dynamics X n) (x : Trace X n) (i : Fin n) : Prop :=
+  F i (x i.castSucc) ≠ x i.succ
+
+def Visible {X : Type*} {n : ℕ} (F : Dynamics X n) (i : Fin n) : Prop :=
+  ∃ x, Bad F x ∧ ∀ j, Fault F x j → j ≤ i
+
+def Rich {X : Type*} {n : ℕ} (F : Dynamics X n) : Prop :=
+  ∀ i, Visible F i
+
+def stay (n : ℕ) : Dynamics Bool n := fun _ b => b
+
+/-- Admissible randomized audit strategy: a finite probability lottery `(w, R)` over integer
+step-inspection schedules `R s : Fin n → ℕ`, with conditional independence of per-query false
+negatives given the sampled schedule `s`. -/
+structure Policy (n : ℕ) where
+  m : ℕ
+  w : Fin m → ℝ
+  R : Fin m → Fin n → ℕ
+  nonneg : ∀ s, 0 ≤ w s
+  mass : ∑ s, w s = 1
+
+noncomputable def mean {n : ℕ} (P : Policy n) (i : Fin n) : ℝ :=
+  ∑ s, P.w s * (P.R s i : ℝ)
+
+noncomputable def cost {n : ℕ} (P : Policy n) (c : Fin n → ℝ) : ℝ :=
+  ∑ i, mean P i * c i
+
+noncomputable def step {n : ℕ} (P : Policy n) (e : ℝ) (i : Fin n) : ℝ :=
+  ∑ s, P.w s * (1 - e ^ P.R s i)
+
+noncomputable def detect {X : Type*} {n : ℕ} (F : Dynamics X n) (P : Policy n) (e : ℝ)
+    (x : Trace X n) : ℝ :=
+  ∑ s, P.w s * (1 - e ^ (∑ i, if Fault F x i then P.R s i else 0))
+
+def Safe {X : Type*} {n : ℕ} (F : Dynamics X n) (P : Policy n) (e a : ℝ) : Prop :=
+  ∀ x, Bad F x → a ≤ detect F P e x
+
+noncomputable def target {X : Type*} {n : ℕ} (F : Dynamics X n) (u : ℝ) (i : Fin n) : ℝ :=
+  if Visible F i then u else 0
+
+def Best {X : Type*} {n : ℕ} (F : Dynamics X n) (e a : ℝ) (c : Fin n → ℝ) (B : ℝ) : Prop :=
+  (∃ P, Safe F P e a ∧ cost P c = B) ∧
+  ∀ P, Safe F P e a → B ≤ cost P c ∧
+    (cost P c = B ↔ ∀ i, mean P i = target F (a / (1 - e)) i)
+
+def iso (n : ℕ) (D : ℝ) : Fin n → ℝ := fun _ => D
+
+noncomputable def state (n : ℕ) (D L : ℝ) : Fin n → ℝ :=
+  fun i => D + (i.val : ℝ) * L
+
+noncomputable def totalState (n : ℕ) (D L : ℝ) : ℝ :=
+  (n : ℝ) * D + (n : ℝ) * ((n : ℝ) - 1) / 2 * L
+
+def Cap {n : ℕ} (P : Policy n) (t : ℕ) : Prop :=
+  ∀ s, ∑ i, P.R s i ≤ t
+
+def Paid {n : ℕ} (P : Policy n) (c : Fin n → ℝ) (B : ℝ) : Prop :=
+  ∀ s, ∑ i, (P.R s i : ℝ) * c i ≤ B
+
+def Threshold {X : Type*} {n : ℕ} (F : Dynamics X n) (e : ℝ) (c : Fin n → ℝ)
+    (t : ℕ) (B : ℝ) : Prop :=
+  (∃ P, Safe F P e (1 / 2) ∧ Cap P t ∧ Paid P c B) ∧
+  ∀ P, Safe F P e (1 / 2) →
+    (∀ k, Cap P k → t ≤ k) ∧ (∀ b, Paid P c b → B ≤ b)
+
+end Audit
 end
 
 end ActionSufficiency

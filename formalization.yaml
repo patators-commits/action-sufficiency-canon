@@ -2,10 +2,10 @@
 version: "v0.4"
 
 project:
-  name: "Action Sufficiency and Epistemic Resource Economy: Operational Conflict-Greedy Tree Synthesis, Prefix-Storage & Shifted Rent-or-Buy Minimax, Paid-Inspection Disclosure PBE, and Trace-Audit Reliability"
+  name: "Action Sufficiency and Epistemic Resource Economy: Operational Conflict-Greedy Tree Synthesis, Balanced Checkpoint Materialization & Shifted Rent-or-Buy Minimax, Paid-Inspection Disclosure PBE, and Minimax Trace-Audit Games"
   description: >-
     Unconditional Lean 4.37.1 + Mathlib v4.37.1 formalization (zero sorry, zero native_decide,
-    200+ theorems and lemmas across ActionSufficiency.CanonProofs, ActionSufficiency.Part1,
+    220+ theorems and lemmas across ActionSufficiency.CanonProofs, ActionSufficiency.Part1,
     ActionSufficiency.Part2, and ActionSufficiency.Conjectures) accompanying the monograph
     Action Sufficiency, Resource Economy, and Distributed Intelligence (Voskresenskii, December 24,
     2026, doi:10.5281/zenodo.25601139). The standalone Challenge.lean verification surface exposes
@@ -15,13 +15,14 @@ project:
     conflict-edge obstacle bound g.P R <= d * g.gain R q b (attained with equality on pairGame),
     greedy execution existence, and universal tie-agnostic height upper and lower bounds
     d <= h <= min(min(|R| - 1, |Q|), rounds d (g.P R) + lg |U|) across every greedy execution;
-    (2) Operational prefix-tree materialized storage and exact shifted-read randomized rent-or-buy
-    minimax theorem: derives the unmaterialized tail distribution C(n - r, d), total completion
-    work C(n, d + 1), and uniform expected completion costs (n - d)/(d + 1) and (n + 1)/(d + 1)
-    directly from prefix-tree materialization over weight-d subsets, paired with the exact
-    randomized online rent-or-buy minimax ratio rate(B, a) = (a + 1)/(a + 1 - ((B - 1)/B)^B)
-    over all online survival schedules Online s (yielding exact minimax ratio 8/7 < 7/6 < 5/4 at
-    B = 2, a = 1 via 1/7 never-buy probability mass);
+    (2) Global optimality of balanced K-checkpoint materialization policies (Storage.Layout) and
+    exact shifted-read randomized rent-or-buy minimax theorem: proves across all admissible
+    K-checkpoint materialization layouts partitioning n + 1 chain states that cumulative
+    unmaterialized traversal work is minimized uniquely by balanced spacing (gap in {q, q + 1},
+    attained by spacedGap n K and strictly suboptimal on unbalanced boundary layouts for n >= 3),
+    paired with the exact randomized online rent-or-buy minimax ratio
+    rate(B, a) = (a + 1)/(a + 1 - ((B - 1)/B)^B) over all online survival schedules Online s
+    (yielding exact minimax ratio 8/7 < 7/6 < 5/4 at B = 2, a = 1 via 1/7 never-buy mass);
     (3) Full signaling-game Perfect Bayesian Equilibrium (DisclosurePBE) characterization of
     paid-inspection verifiable disclosure with heterogeneous bad-type certificate imitation sets:
     derives min(L * B_imitate(m*), G * L * c / (L - c)) <= buyerLoss directly from sequential
@@ -29,11 +30,16 @@ project:
     proves strict singleton-message obstruction claimedMinimum() < c = buyerLoss when no non-silent
     certificate exists, and constructs explicit DisclosurePBE profiles attaining both branches
     whenever a non-silent certificate t != m0 exists; and
-    (4) Operational N-step transition-trace verifier soundness (local step verification implies
-    global folded execution validity), discrete-convexity query-allocation miss minimization, exact
-    minimum query budgets for 1/2 minimax fault-detection reliability under noisy (eps = 1/2, T* = N)
-    vs. noiseless isolated (eps = 0, T* = N/2) verification, and the resulting matched-reliability
-    stateful-reingestion vs. isolated token-budget ratio 2 + (N - 1) * L / D.
+    (4) Game-theoretic minimax N-step trace-audit characterization (Audit.Policy vs. Audit.Bad):
+    formalizes randomized schedule-lottery audit strategies against adversarial globally invalid
+    transition traces, proves deterministic local-to-global soundness and masked single-fault
+    isolation on visible fault indices (realized on Boolean stay dynamics), establishes the exact
+    minimax expected-cost saddle point Best F e a c and strict under-budget single-fault evasion
+    for arbitrary positive step-cost profiles c, and derives the exact minimax optimal budget
+    comparison between stateful prefix-reingestion (c_i = D + i L) and isolated step verification
+    (c_i = D) both in expectation (1 + (n - 1) L / (2 D)) and under deterministic query/token caps
+    (Threshold, yielding T* = 2m at e = 1/2 vs. T* = m at e = 0 on n = 2m and ratio
+    2 + (2m - 1) L / D).
   authors:
     - "Aleksei Voskresenskii"
   license: "Apache-2.0"
@@ -66,13 +72,25 @@ sources:
     authors:
       - "Anna R. Karlin"
       - "Mark S. Manasse"
-      - "Lyle A. McGeoch"
-      - "Susan Owicki"
+      - "Larry Rudolph"
+      - "Daniel D. Sleator"
     id: "https://doi.org/10.1007/BF01758774"
     type: "paper"
-    location: "Algorithmica, Vol. 3, pp. 79-119, 1988; randomized ski-rental baseline Karlin-Manasse-McGeoch-Owicki (SODA 1990 / Algorithmica 1994)"
+    location: "Algorithmica, Vol. 3, pp. 79-119, 1988"
     relationship: "background"
-    note: "Classical ski-rental baseline (a = 0) generalized here to non-zero per-query service cost a >= 0 with positive never-buy survival mass."
+    note: "Deterministic online rent-or-buy / snoopy-caching baseline (2 - 1/B competitive threshold)."
+    author_endorsement: "not-contacted"
+  - title: "Competitive randomized algorithms for nonuniform problems"
+    authors:
+      - "Anna R. Karlin"
+      - "Mark S. Manasse"
+      - "Lyle A. McGeoch"
+      - "Susan Owicki"
+    id: "https://doi.org/10.1007/BF01189993"
+    type: "paper"
+    location: "Algorithmica, Vol. 11, pp. 542-571, 1994 (preliminary version in SODA 1990)"
+    relationship: "background"
+    note: "Classical randomized ski-rental baseline (a = 0, rate 1/(1 - ((B-1)/B)^B)), generalized here to non-zero per-query base read cost a >= 0 with positive never-buy survival mass."
     author_endorsement: "not-contacted"
   - title: "Discretionary Disclosure"
     authors:
@@ -106,17 +124,20 @@ status:
     (1) sgsd_conflict_greedy_decision_tree_synthesis proves exact solvability dichotomy, tight
     unit-factor greedy conflict-edge obstacle bounds (with pairGame sharpness), greedy run
     existence, and universal tie-agnostic height bounds rounds d (g.P R) + lg |U|;
-    (2) prefix_storage_and_shifted_rent_minimax derives C(n - r, d) tail counts, C(n, d + 1) total
-    completion edges, and (n - d)/(d + 1), (n + 1)/(d + 1) expected completion costs from
-    prefix-tree materialization, and proves the exact randomized online rent-or-buy minimax
-    theorem for rate(B, a) across all B >= 1, a >= 0 (with rate 2 1 = 8/7 < 7/6 < 5/4);
+    (2) checkpoint_materialization_and_shifted_rent_minimax proves global optimality and exact
+    balanced-spacing characterization across all K-checkpoint materialization policies
+    Storage.Layout n K (attained by spacedGap n K and strictly suboptimal on edgeGap n for n >= 3),
+    and proves the exact randomized online rent-or-buy minimax theorem for rate(B, a) across all
+    B >= 1, a >= 0 (with rate 2 1 = 8/7 < 7/6 < 5/4);
     (3) verifiable_disclosure_imitation_pbe_characterization proves universal DisclosurePBE buyer
     loss minimality of min(L * B_imitate(m*), G * L * c / (L - c)), singleton-message necessity of
     a non-silent certificate, and explicit two-regime DisclosurePBE attainment when t != m0; and
-    (4) trace_step_soundness_and_audit_allocation_minimax proves local-to-global N-step transition
-    trace soundness, discrete convexity of per-step miss probabilities, exact minimum query budgets
-    T* = N (noisy eps = 1/2) vs. T* = N/2 (noiseless isolated) for 1/2 minimax miss reliability,
-    and the matched-reliability budget ratio 2 + (N - 1) * L / D.
+    (4) minimax_trace_audit_game_characterization proves local-to-global N-step trace soundness,
+    masked single-fault isolation on visible steps (realized on stay n), the general minimax
+    expected-cost saddle point Best F e a c and strict under-budget single-fault evasion across all
+    randomized schedule lotteries Audit.Policy n, and the exact minimax optimal budget comparison
+    between stateful prefix-reingestion and isolated step verification both in expectation
+    (1 + (n - 1) L / (2 D)) and under deterministic query/token caps (2 + (2m - 1) L / D).
   sorry_count: 0
   sorry_in_definitions: 0
   axioms:
@@ -183,21 +204,21 @@ alignment:
       module: "Solution"
       status: "proved"
       note: "Proves solvability dichotomy, tight unit-factor greedy conflict-edge obstacle bound (sharp on pairGame), greedy execution existence, and universal tie-agnostic height bounds rounds d (g.P R) + lg |U|."
-    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 2, Theorems 12 & 27, strengthened to exact shifted-read randomized minimax)"
-      lean: "ActionSufficiency.prefix_storage_and_shifted_rent_minimax"
+    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 2, Theorems 12 & 27, strengthened to global K-checkpoint materialization optimality and exact shifted-read randomized minimax)"
+      lean: "ActionSufficiency.checkpoint_materialization_and_shifted_rent_minimax"
       module: "Solution"
       status: "proved"
-      note: "Derives C(n - r, d) prefix-storage tail counts and (n - d)/(d + 1), (n + 1)/(d + 1) expected completion costs, and proves exact minimax optimality of rate(B, a) = (a + 1)/(a + 1 - ((B - 1)/B)^B) across all Online s (with rate 2 1 = 8/7 < 7/6 < 5/4)."
+      note: "Proves global traversal-work optimality and exact balanced-gap characterization over all K-checkpoint materialization layouts Storage.Layout n K, paired with exact minimax optimality of rate(B, a) = (a + 1)/(a + 1 - ((B - 1)/B)^B) across all Online s (rate 2 1 = 8/7 < 7/6 < 5/4)."
     - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 4, Theorem 29: Full paid-inspection verifiable-disclosure PBE characterization)"
       lean: "ActionSufficiency.verifiable_disclosure_imitation_pbe_characterization"
       module: "Solution"
       status: "proved"
       note: "Proves universal DisclosurePBE lower bound min(L * B_imitate(m*), G * L * c / (L - c)), singleton-message necessity of a non-silent certificate, and explicit two-regime DisclosurePBE attainment when t != m0."
-    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 7, Sections 7.3-7.4: Local-to-global trace-verifier soundness and matched-reliability audit budget ratio)"
-      lean: "ActionSufficiency.trace_step_soundness_and_audit_allocation_minimax"
+    - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 7, Sections 7.3-7.4, strengthened to full randomized schedule-lottery minimax trace-audit game)"
+      lean: "ActionSufficiency.minimax_trace_audit_game_characterization"
       module: "Solution"
       status: "proved"
-      note: "Proves local-to-global N-step transition-trace soundness, discrete-convexity miss bounds, exact minimum query budgets T* = N (eps = 1/2) vs. T* = N/2 (eps = 0) for 1/2 minimax miss reliability, and the matched-reliability budget ratio 2 + (N - 1) * L / D."
+      note: "Proves local-to-global soundness, masked single-fault isolation, exact minimax expected-cost saddle point Best F e a c and under-budget single-fault evasion across all Audit.Policy n, and exact minimax stateful vs. isolated budget ratios in expectation (1 + (n - 1) L / (2 D)) and under deterministic caps (2 + (2m - 1) L / D)."
 
 acknowledgements: >-
   Lean 4 (v4.37.1), Mathlib4, leanprover/comparator, and the Palomar Registry maintainers.

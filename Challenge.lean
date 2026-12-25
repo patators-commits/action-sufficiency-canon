@@ -12,38 +12,45 @@ public import Mathlib.Data.Nat.Find
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.BigOperators.Fin
 
 @[expose] public section
 
 /-!
-# Action Sufficiency, Epistemic Liquidity, Verifiable-Silence Equilibrium, and Isolated Trace Verification
+# Action Sufficiency, Checkpoint Materialization & Shifted Rent-or-Buy Minimax, Verifiable-Silence Equilibrium, and Minimax Trace-Audit Games
 
-Standalone operational formal verification surface for the monograph *Action Sufficiency, Resource
+Standalone operational formal verification surface accompanying *Action Sufficiency, Resource
 Economy, and Distributed Intelligence* (`doi:10.5281/zenodo.25601139`, Chapters 2, 4, 5, and 7):
 1. **Operational `OPT`-Oblivious Conflict-Greedy Decision-Tree Synthesis (`SGSD.Game`)**:
    exact solvability dichotomy `(∃ d, g.Can d R) ↔ g.Consistent R`, tight unit-factor greedy
-   conflict-edge obstacle bound `g.P R ≤ d * g.gain R q b` (attained with equality on `pairGame`),
-   greedy execution existence, and universal tie-agnostic height upper and lower bounds
-   `d ≤ h ∧ h ≤ min (min (|R| - 1) |Q|) (rounds d (g.P R) + lg |U|)` across **every** greedy run;
-2. **Operational Prefix-Tree Materialized Storage & Shifted-Read Randomized Rent-or-Buy Minimax**:
-   derives the exact unmaterialized completion-edge distribution `|{S ∈ C([n], d) | PrefixTail n r S}| = C(n - r, d)`,
-   total completion sum `C(n, d + 1)`, and uniform expectations `(n - d)/(d + 1)` and `(n + 1)/(d + 1)`
-   directly from prefix-tree materialization, paired with the exact randomized online rent-or-buy
-   minimax competitive ratio `rate B a = (a + 1) / (a + 1 - ((B - 1)/B)^B)` over **all** online
-   survival policies `Online s` (achieving `rate 2 1 = 8/7 < 7/6 < 5/4` via `1/7` never-buy mass);
+   conflict-edge obstacle bound `g.P R ≤ d * g.gain R q b` (sharp on `pairGame`), greedy run
+   existence, and universal tie-agnostic height bounds `d ≤ h ≤ min(|R| - 1, |Q|, rounds d (g.P R) + lg |U|)`;
+2. **Global Optimality of Balanced Checkpoint Materialization (`Storage.Layout`) & Exact Shifted-Read Randomized Rent-or-Buy Minimax (`Rent.Online`)**:
+   proves across **all** admissible `K`-checkpoint materialization layouts `P : Storage.Layout n K`
+   partitioning `n + 1` chain states (`∑ i, P.gap i = n + 1`) that cumulative unmaterialized
+   traversal work obeys `Storage.bound n K ≤ Storage.work P` with equality **if and only if** `P` is
+   balanced (`P.gap i ∈ {⌊(n+1)/(K+1)⌋, ⌊(n+1)/(K+1)⌋ + 1}`), attained constructively by
+   `Storage.spacedGap n K` and strictly beaten on unbalanced boundary layouts (`n ≥ 3`), paired with
+   the exact randomized online rent-or-buy minimax competitive ratio
+   `Rent.rate B a = (a + 1) / (a + 1 - ((B - 1)/B)^B)` over **all** survival schedules `Rent.Online s`
+   (`Rent.rate 2 1 = 8 / 7 < 7 / 6 < 5 / 4`);
 3. **Full Signaling-Game `DisclosurePBE` Characterization of Paid-Inspection Verifiable Disclosure**:
-   proves directly from sequential rationality and Bayes consistency (without stipulated pool bill
-   bounds) that **every** `DisclosurePBE` incurs expected buyer loss at least
-   `min (L * B_imitate m_star) (G * L * c / (L - c))`, proves strict singleton-message obstruction
-   `claimedMinimum () < c = buyerLoss s` when no non-silent certificate exists (`M = Unit`), and
-   constructs explicit `DisclosurePBE` equilibria attaining **both** branches whenever a non-silent
-   certificate `t ≠ g.m0` exists; and
-4. **Local-to-Global `N`-Step Trace-Verifier Soundness & Minimax Audit-Allocation Budget Ratio**:
-   proves deterministic local-to-global transition-trace soundness (`x (Fin.last N) = foldTrace N F (x 0)`),
-   discrete convexity `ε^(a-1) + ε^(b+1) ≤ ε^a + ε^b`, exact minimum query budgets for `1/2` minimax
-   fault-miss reliability under noisy (`ε = 1/2`, `T* = N`) versus noiseless isolated (`ε = 0`, `T* = N/2`)
-   step verification, and the resulting matched-reliability stateful-reingestion vs. isolated budget
-   ratio `2 + (N - 1) * L / D`.
+   proves directly from sequential rationality and Bayes consistency that **every** `DisclosurePBE`
+   incurs expected buyer loss `≥ min (L * B_imitate m_star) (G * L * c / (L - c))`, proves strict
+   singleton-message obstruction `claimedMinimum () < c = buyerLoss s` when `M = Unit`, and
+   constructs explicit `DisclosurePBE` equilibria attaining **both** regimes whenever `t ≠ g.m0`; and
+4. **Game-Theoretic Minimax `N`-Step Trace-Audit Characterization (`Audit.Policy` vs. `Audit.Bad`)**:
+   formalizes randomized integer-schedule audit lotteries `P : Audit.Policy n` against adversarial
+   globally invalid transition traces `Audit.Bad F x` (`x_n ≠ foldTrace n F x_0`): proves
+   deterministic local-to-global soundness, constructively isolates a single masked faulty step
+   (`Audit.singleton_isolation`) for every visible step (`Audit.Rich (Audit.stay n)`), characterizes
+   the exact minimax expected-cost saddle point `Audit.Best F e a c` and strict under-budget
+   single-fault evasion (`Audit.underbudget_singleton`) for arbitrary positive step-cost profiles `c`,
+   and derives the exact minimax optimal budget comparison between stateful prefix-reingestion
+   (`c_i = D + i L`) and isolated step verification (`c_i = D`) both in expectation
+   (`1 + (n - 1) L / (2 D)` for all `a ∈ (0, 1 - e]`, `e ∈ [0, 1)`) and under deterministic query/token
+   caps (`Audit.Threshold`, yielding `T* = 2m` at `e = 1/2` vs. `T* = m` at `e = 0` on `n = 2m` and
+   exact minimax threshold ratio `2 + (2m - 1) L / D`).
 -/
 
 namespace ActionSufficiency
@@ -120,15 +127,37 @@ def pairGame : Game Unit where
 end Game
 end SGSD
 
-namespace Prefix
+namespace Storage
 
-def PrefixTail (n r : ℕ) (S : Finset ℕ) : Prop :=
-  ∀ x ∈ S, x < n - r
+def mark (k : ℕ) {n : ℕ} (i : Fin n) : ℕ :=
+  if i.val < k then 1 else 0
 
-noncomputable def completionEdges (n : ℕ) (S : Finset ℕ) : ℕ :=
-  ∑ r ∈ range n, if PrefixTail n (r + 1) S then 1 else 0
+/-- Admissible `K`-checkpoint materialization layout partitioning `n + 1` chain vertices
+(the free root plus `n` positive query targets) into `K + 1` contiguous segment gaps
+(`0`-length gaps encode unused checkpoint slots). -/
+structure Layout (n K : ℕ) where
+  gap : Fin (K + 1) → ℕ
+  total : ∑ i, gap i = n + 1
 
-end Prefix
+def spacedGap (n K : ℕ) (i : Fin (K + 1)) : ℕ :=
+  (n + 1) / (K + 1) + mark ((n + 1) % (K + 1)) i
+
+def edgeGap (n : ℕ) (i : Fin 2) : ℕ :=
+  if i.val = 0 then 1 else n
+
+noncomputable def work {n K : ℕ} (P : Layout n K) : ℝ :=
+  ∑ i, ∑ j : Fin (P.gap i), (j.val : ℝ)
+
+def balanced {n K : ℕ} (P : Layout n K) : Prop :=
+  ∀ i, P.gap i = (n + 1) / (K + 1) ∨ P.gap i = (n + 1) / (K + 1) + 1
+
+noncomputable def bound (n K : ℕ) : ℝ :=
+  let q := (((n + 1) / (K + 1) : ℕ) : ℝ)
+  q * ((n + 1 : ℕ) : ℝ) - ((K + 1 : ℕ) : ℝ) * (q * (q + 1) / 2)
+
+abbrev InclusiveLayout (s h : ℕ) := Layout (s - 1) (h - 1)
+
+end Storage
 
 namespace Rent
 
@@ -243,14 +272,89 @@ def singletonInspection (β : Type) : DisclosureStrategy β Unit where
 
 end DisclosureGame
 
-def foldTrace {X : Type*} : (N : ℕ) → (Fin N → X → X) → X → X
-  | 0 => fun _ => id
-  | n + 1 => fun F z => F (Fin.last n) (foldTrace n (fun i => F i.castSucc) z)
+namespace Audit
 
-def missZero {N : ℕ} (r : Fin N → ℕ) : ℕ :=
-  ((univ : Finset (Fin N)).filter fun i => r i = 0).card
+abbrev Dynamics (X : Type*) (n : ℕ) := Fin n → X → X
+abbrev Trace (X : Type*) (n : ℕ) := Fin (n + 1) → X
 
+def walk {X : Type*} {n : ℕ} (F : Dynamics X n) (a : X) : ℕ → X
+  | 0 => a
+  | k + 1 => if h : k < n then F ⟨k, h⟩ (walk F a k) else a
+
+def foldTrace {X : Type*} (n : ℕ) (F : Dynamics X n) (a : X) : X :=
+  walk F a n
+
+def Bad {X : Type*} {n : ℕ} (F : Dynamics X n) (x : Trace X n) : Prop :=
+  x (Fin.last n) ≠ foldTrace n F (x 0)
+
+def Fault {X : Type*} {n : ℕ} (F : Dynamics X n) (x : Trace X n) (i : Fin n) : Prop :=
+  F i (x i.castSucc) ≠ x i.succ
+
+def Visible {X : Type*} {n : ℕ} (F : Dynamics X n) (i : Fin n) : Prop :=
+  ∃ x, Bad F x ∧ ∀ j, Fault F x j → j ≤ i
+
+def Rich {X : Type*} {n : ℕ} (F : Dynamics X n) : Prop :=
+  ∀ i, Visible F i
+
+def stay (n : ℕ) : Dynamics Bool n := fun _ b => b
+
+/-- Admissible randomized audit strategy: a finite probability lottery `(w, R)` over integer
+step-inspection schedules `R s : Fin n → ℕ`, with conditional independence of per-query false
+negatives given the sampled schedule `s`. -/
+structure Policy (n : ℕ) where
+  m : ℕ
+  w : Fin m → ℝ
+  R : Fin m → Fin n → ℕ
+  nonneg : ∀ s, 0 ≤ w s
+  mass : ∑ s, w s = 1
+
+noncomputable def mean {n : ℕ} (P : Policy n) (i : Fin n) : ℝ :=
+  ∑ s, P.w s * (P.R s i : ℝ)
+
+noncomputable def cost {n : ℕ} (P : Policy n) (c : Fin n → ℝ) : ℝ :=
+  ∑ i, mean P i * c i
+
+noncomputable def step {n : ℕ} (P : Policy n) (e : ℝ) (i : Fin n) : ℝ :=
+  ∑ s, P.w s * (1 - e ^ P.R s i)
+
+noncomputable def detect {X : Type*} {n : ℕ} (F : Dynamics X n) (P : Policy n) (e : ℝ)
+    (x : Trace X n) : ℝ :=
+  ∑ s, P.w s * (1 - e ^ (∑ i, if Fault F x i then P.R s i else 0))
+
+def Safe {X : Type*} {n : ℕ} (F : Dynamics X n) (P : Policy n) (e a : ℝ) : Prop :=
+  ∀ x, Bad F x → a ≤ detect F P e x
+
+noncomputable def target {X : Type*} {n : ℕ} (F : Dynamics X n) (u : ℝ) (i : Fin n) : ℝ :=
+  if Visible F i then u else 0
+
+def Best {X : Type*} {n : ℕ} (F : Dynamics X n) (e a : ℝ) (c : Fin n → ℝ) (B : ℝ) : Prop :=
+  (∃ P, Safe F P e a ∧ cost P c = B) ∧
+  ∀ P, Safe F P e a → B ≤ cost P c ∧
+    (cost P c = B ↔ ∀ i, mean P i = target F (a / (1 - e)) i)
+
+def iso (n : ℕ) (D : ℝ) : Fin n → ℝ := fun _ => D
+
+noncomputable def state (n : ℕ) (D L : ℝ) : Fin n → ℝ :=
+  fun i => D + (i.val : ℝ) * L
+
+noncomputable def totalState (n : ℕ) (D L : ℝ) : ℝ :=
+  (n : ℝ) * D + (n : ℝ) * ((n : ℝ) - 1) / 2 * L
+
+def Cap {n : ℕ} (P : Policy n) (t : ℕ) : Prop :=
+  ∀ s, ∑ i, P.R s i ≤ t
+
+def Paid {n : ℕ} (P : Policy n) (c : Fin n → ℝ) (B : ℝ) : Prop :=
+  ∀ s, ∑ i, (P.R s i : ℝ) * c i ≤ B
+
+def Threshold {X : Type*} {n : ℕ} (F : Dynamics X n) (e : ℝ) (c : Fin n → ℝ)
+    (t : ℕ) (B : ℝ) : Prop :=
+  (∃ P, Safe F P e (1 / 2) ∧ Cap P t ∧ Paid P c B) ∧
+  ∀ P, Safe F P e (1 / 2) →
+    (∀ k, Cap P k → t ≤ k) ∧ (∀ b, Paid P c b → B ≤ b)
+
+end Audit
 end
+
 
 /-- **Operational `OPT`-Oblivious Conflict-Greedy Decision-Tree Synthesis & Unit Obstacle Certificate**:
 for every finite binary test game `g : SGSD.Game Q` (`[Fintype Q]`) and state pools `R ⊆ U`:
@@ -280,27 +384,30 @@ theorem sgsd_conflict_greedy_decision_tree_synthesis
         SGSD.Game.pairGame.P {0, 1} = 1 * SGSD.Game.pairGame.gain {0, 1} q b) := by
   sorry
 
-/-- **Operational Prefix-Tree Materialized Storage & Exact Shifted-Read Randomized Rent-or-Buy Minimax**:
-(1) in prefix-tree materialized storage over weight-`d` active attribute sets `S ∈ powersetCard d (range n)`
-(`1 ≤ d ≤ n`), the `r`-step unmaterialized tail event `Prefix.PrefixTail n r` has exact cardinality
-`C(n - r, d)`, total completion work across all `C(n, d)` queries equals `C(n, d + 1)`, and uniform
-expected completion cost equals `(n - d) / (d + 1)` (exclusive) and `(n + 1) / (d + 1)` (inclusive); and
+/-- **Global Optimality of Balanced Checkpoint Materialization Policies & Shifted-Read Randomized Rent-or-Buy Minimax**:
+(1) across **all** admissible `K`-checkpoint materialization policies `P : Storage.Layout n K`
+partitioning `n + 1` chain vertices (`∑ i, P.gap i = n + 1`), cumulative unmaterialized traversal
+work satisfies `Storage.bound n K ≤ Storage.work P`, with equality **if and only if** `Storage.balanced P`
+(attained constructively by `Storage.spacedGap n K`, strictly suboptimal on `Storage.edgeGap n` for
+all `n ≥ 3`, and establishing `IsLeast` over `Storage.InclusiveLayout (n + 1) (K + 1)`); and
 (2) for every purchase threshold `B ≥ 1` and per-query base read cost `a ≥ 0`, the shifted survival
-schedule `Rent.star B a` (with positive never-buy mass when `a > 0`) is a valid online policy achieving
-exact expenditure `Rent.rate B a * Rent.offline B a k` at **every** horizon `k`, while **every** online
-policy `Rent.Online s` incurs `Rent.rate B a * Rent.offline B a (k + 1) ≤ Rent.bill B a s (k + 1)` at
-some positive horizon `k + 1` (yielding exact minimax ratio `Rent.rate 2 1 = 8 / 7 < 7 / 6 < 5 / 4`). -/
-theorem prefix_storage_and_shifted_rent_minimax
-    (n d B : ℕ) (a : ℝ) (hd : 1 ≤ d) (hn : d ≤ n)
-    (hB : 1 ≤ B) (ha : 0 ≤ a) :
-    (∀ r, ((powersetCard d (range n)).filter (Prefix.PrefixTail n r)).card =
-      (n - r).choose d) ∧
-    (∑ S ∈ powersetCard d (range n), Prefix.completionEdges n S) =
-      n.choose (d + 1) ∧
-    (let E := ((∑ S ∈ powersetCard d (range n),
-      Prefix.completionEdges n S : ℕ) : ℚ) /
-      ((powersetCard d (range n)).card : ℚ)
-     E = ((n : ℚ) - d) / (d + 1) ∧ E + 1 = ((n : ℚ) + 1) / (d + 1)) ∧
+schedule `Rent.star B a` is a valid online policy achieving `Rent.rate B a * Rent.offline B a k` at
+**every** horizon `k`, while **every** online policy `Rent.Online s` incurs
+`Rent.rate B a * Rent.offline B a (k + 1) ≤ Rent.bill B a s (k + 1)` at some positive horizon `k + 1`
+(yielding exact minimax ratio `Rent.rate 2 1 = 8 / 7 < 7 / 6 < 5 / 4`). -/
+theorem checkpoint_materialization_and_shifted_rent_minimax
+    (n K B : ℕ) (a : ℝ) (hB : 1 ≤ B) (ha : 0 ≤ a) :
+    ((∃ S : Storage.Layout n K, S.gap = Storage.spacedGap n K ∧
+        Storage.work S = Storage.bound n K) ∧
+      (∀ P : Storage.Layout n K,
+        Storage.bound n K ≤ Storage.work P ∧
+        (Storage.work P = Storage.bound n K ↔ Storage.balanced P) ∧
+        (¬ Storage.balanced P → Storage.bound n K < Storage.work P)) ∧
+      (3 ≤ n → ∃ S E : Storage.Layout n 1,
+        S.gap = Storage.spacedGap n 1 ∧ E.gap = Storage.edgeGap n ∧
+        Storage.work S < Storage.work E) ∧
+      IsLeast {z : ℝ | ∃ P : Storage.InclusiveLayout (n + 1) (K + 1), Storage.work P = z}
+        (Storage.bound n K)) ∧
     (Rent.Online (Rent.star B a) ∧
       (∀ k, Rent.bill B a (Rent.star B a) k = Rent.rate B a * Rent.offline B a k) ∧
       (∀ s, Rent.Online s → ∃ k, Rent.rate B a * Rent.offline B a (k + 1) ≤
@@ -309,18 +416,16 @@ theorem prefix_storage_and_shifted_rent_minimax
   sorry
 
 /-- **Game-Level `DisclosurePBE` Characterization of Paid-Inspection Verifiable Disclosure**:
-(1) **Universal `PBE` Lower Bound**: in every paid-inspection verifiable-certificate signaling game
-`g : DisclosureGame β M` (`[Fintype β] [Fintype M]`), for every minimizer `m_star` of imitable bad mass
-`g.B_imitate` and **every** Perfect Bayesian Equilibrium `g.DisclosurePBE s`, aggregate buyer loss
-satisfies `min (g.L * g.B_imitate m_star) (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s`;
-(2) **Necessity of a Non-Silent Certificate**: on any singleton-message game `g₀ : DisclosureGame β Unit`
-with `g₀.c < g₀.L * (1 - g₀.G)`, `DisclosurePBE` exists (`singletonInspection β`), yet **every**
-`DisclosurePBE` forces pure inspection with `g₀.claimedMinimum () < g₀.c = g₀.buyerLoss s`; and
-(3) **Constructive Two-Regime `PBE` Attainment**: whenever `t ≠ g.m0` (`[DecidableEq M]`,
-`[∀ b, Decidable (g.CanSend b t)]`), explicit equilibrium profiles `g.plan t 1 1` (pure-acceptance
-pooling when `g.B_imitate t ≤ g.threshold`) and `g.plan t (g.threshold / g.B_imitate t) 0`
-(mixed-imitation paid-inspection Trap equilibrium when `g.threshold < g.B_imitate t`) form genuine
-`DisclosurePBE` equilibria attaining `min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))`. -/
+(1) in every paid-inspection verifiable-certificate signaling game `g : DisclosureGame β M`
+(`[Fintype β] [Fintype M]`), for every minimizer `m_star` of `g.B_imitate` and **every**
+`g.DisclosurePBE s`, aggregate buyer loss satisfies
+`min (g.L * g.B_imitate m_star) (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s`;
+(2) on any singleton-message game `g₀ : DisclosureGame β Unit` with `g₀.c < g₀.L * (1 - g₀.G)`,
+`DisclosurePBE` exists (`singletonInspection β`), yet **every** `DisclosurePBE` forces pure
+inspection with `g₀.claimedMinimum () < g₀.c = g₀.buyerLoss s`; and
+(3) whenever `t ≠ g.m0`, explicit profiles `g.plan t 1 1` (`B_imitate t ≤ threshold`) and
+`g.plan t (threshold / B_imitate t) 0` (`threshold < B_imitate t`) form genuine `DisclosurePBE`
+equilibria attaining `min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))`. -/
 theorem verifiable_disclosure_imitation_pbe_characterization :
     (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M) (m_star : M),
       (∀ m : M, g.B_imitate m_star ≤ g.B_imitate m) →
@@ -344,38 +449,57 @@ theorem verifiable_disclosure_imitation_pbe_characterization :
         g.buyerLoss s = min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))) := by
   sorry
 
-/-- **Operational `N`-Step Trace-Verifier Soundness, Audit-Allocation Minimax & Equal-Reliability Budget Ratio**:
-(1) for every `N`-step transition family `F : Fin N → X → X`, local step-by-step verification
-(`∀ i : Fin N, F i (x i.castSucc) = x i.succ`) deterministically implies global execution validity
-`x (Fin.last N) = foldTrace N F (x 0)` (with constructive valid trace existence from every initial `z : X`);
-(2) for per-query miss cap `ε ∈ [0, 1]`, discrete convexity `ε^(a-1) + ε^(b+1) ≤ ε^a + ε^b` (`b + 2 ≤ a`)
-holds, and at noisy per-query miss `ε = 1/2` every query-count profile `r : Fin N → ℕ` obeys
-`(3 N - ∑ i, r i) / 4 ≤ ∑ i, (1/2)^(r i)` — proving `T* = N` (`r ≡ 1`) is the **exact** minimum total
-query budget achieving uniform-fault miss average `≤ 1/2` (`∑ i, r i < N` forces `> 1/2`); and
-(3) for even trace length `N = 2 m` (`m > 0`) under noiseless isolated local verification (`missZero`),
-`T* = m` queries is the **exact** minimum query budget achieving miss average `≤ 1/2`, so at matched
-`1/2` minimax fault-detection reliability the exact cumulative stateful-reingestion vs. isolated
-verification token-budget ratio equals `2 + (N - 1) * L / D` (`D > 0`, `L ≥ 0`). -/
-theorem trace_step_soundness_and_audit_allocation_minimax
-    {X : Type*} (N : ℕ) (F : Fin N → X → X) (ε : ℝ) (h0 : 0 ≤ ε) (h1 : ε ≤ 1) :
-    (∀ x : Fin (N + 1) → X, (∀ i : Fin N, F i (x i.castSucc) = x i.succ) →
-      x (Fin.last N) = foldTrace N F (x 0)) ∧
-    (∀ z : X, ∃ x : Fin (N + 1) → X, x 0 = z ∧
-      (∀ i : Fin N, F i (x i.castSucc) = x i.succ) ∧ x (Fin.last N) = foldTrace N F z) ∧
-    (∀ a b : ℕ, b + 2 ≤ a → ε ^ (a - 1) + ε ^ (b + 1) ≤ ε ^ a + ε ^ b) ∧
-    (∀ r : Fin N → ℕ, (3 * (N : ℝ) - (↑(∑ i, r i) : ℝ)) / 4 ≤
-      ∑ i, (1 / 2 : ℝ) ^ r i) ∧
-    (∀ r : Fin N → ℕ, (∑ i, r i) = N → (N : ℝ) / 2 ≤ ∑ i, (1 / 2 : ℝ) ^ r i) ∧
-    (∀ r : Fin N → ℕ, (∑ i, r i) < N → (N : ℝ) / 2 < ∑ i, (1 / 2 : ℝ) ^ r i) ∧
-    ((∑ _ : Fin N, (1 : ℕ)) = N ∧
-      (∑ _ : Fin N, (1 / 2 : ℝ) ^ (1 : ℕ)) = (N : ℝ) / 2) ∧
-    (∀ m : ℕ, 0 < m → N = 2 * m →
-      (∀ r : Fin N → ℕ, (∑ i, r i) < m → m < missZero r) ∧
-      (let r : Fin N → ℕ := fun i => if i.val < m then 1 else 0
-       (∑ i, r i) = m ∧ (missZero r : ℝ) / N = 1 / 2) ∧
-      ∀ D L : ℝ, 0 < D → 0 ≤ L →
-        ((N : ℝ) * D + ((N : ℝ) * ((N : ℝ) - 1) / 2) * L) / ((m : ℝ) * D) =
-          2 + ((N : ℝ) - 1) * L / D) := by
+/-- **Game-Theoretic Minimax `N`-Step Trace-Audit Characterization (`Audit.Policy` vs. `Audit.Bad`)**:
+for transition dynamics `F : Audit.Dynamics X n` and randomized schedule-lottery audit policies
+`P : Audit.Policy n` under per-query false-negative rate `e ∈ [0, 1)`:
+(1) **Soundness & Masked Single-Fault Isolation**: local step validity implies global folded trace
+validity, every visible fault index `Audit.Visible F i` admits a masked single-fault invalid trace
+(`∀ j, Audit.Fault F z j ↔ j = i`), and concrete Boolean dynamics satisfy `Audit.Rich (Audit.stay n)`;
+(2) **General Minimax Saddle Point & Under-Budget Evasion**: for every positive step-cost profile
+`c : Fin n → ℝ`, `Audit.Best F e a c (∑ i, Audit.target F (a / (1 - e)) i * c i)` holds across all
+`a ∈ (0, 1 - e]`, while under `Audit.Rich F` any policy spending `< (a / (1 - e)) * ∑ i, c i` fails
+to achieve worst-case detection `a` against a constructively isolated single-fault invalid trace at
+`argmin_i (Audit.mean P i)`;
+(3) **Minimax Stateful-Reingestion vs. Isolated Expected-Cost Comparison**: under `Audit.Rich F`
+(`0 < n`), minimax optimal expected audit cost equals `(a / (1 - e)) * (n * D)` for isolated step
+verification (`Audit.iso n D`) and `(a / (1 - e)) * Audit.totalState n D L` for stateful prefix
+reingestion (`Audit.state n D L`), yielding exact minimax budget ratio `1 + (n - 1) * L / (2 * D)`;
+and
+(4) **Exact Deterministic Query/Token-Cap Minimax Thresholds**: on even horizons `n = 2 * m` (`0 < m`),
+`1 / 2` worst-case fault-detection reliability under deterministic query/token caps (`Audit.Threshold`)
+requires minimum query cap `2 * m` and budget `Audit.totalState (2 * m) D L` at `e = 1 / 2` (stateful)
+versus query cap `m` and budget `m * D` at `e = 0` (noiseless isolated), yielding exact minimax
+deterministic-cap budget ratio `2 + (2 * m - 1) * L / D`. -/
+theorem minimax_trace_audit_game_characterization :
+    (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) (x : Audit.Trace X n),
+      (∀ i, F i (x i.castSucc) = x i.succ) → x (Fin.last n) = Audit.foldTrace n F (x 0)) ∧
+    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n} {i : Fin n},
+      Audit.Visible F i → ∃ z, Audit.Bad F z ∧ ∀ j, Audit.Fault F z j ↔ j = i) ∧
+    (∀ n : ℕ, Audit.Rich (Audit.stay n)) ∧
+    (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) {e a : ℝ},
+      (0 ≤ e ∧ e < 1) → (0 < a ∧ a ≤ 1 - e) →
+      ∀ (c : Fin n → ℝ), (∀ i, 0 < c i) →
+        Audit.Best F e a c (∑ i, Audit.target F (a / (1 - e)) i * c i)) ∧
+    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n},
+      0 < n → Audit.Rich F → ∀ {e a : ℝ}, (0 ≤ e ∧ e < 1) →
+      ∀ (P : Audit.Policy n) (c : Fin n → ℝ), (∀ i, 0 < c i) →
+        Audit.cost P c < a / (1 - e) * ∑ i, c i →
+        ∃ i x, (∀ j, Audit.mean P i ≤ Audit.mean P j) ∧ Audit.Bad F x ∧
+          (∀ j, Audit.Fault F x j ↔ j = i) ∧ Audit.detect F P e x < a) ∧
+    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n},
+      0 < n → Audit.Rich F → ∀ {e a D L : ℝ},
+      (0 ≤ e ∧ e < 1) → (0 < a ∧ a ≤ 1 - e) → 0 < D → 0 ≤ L →
+      Audit.Best F e a (Audit.iso n D) (a / (1 - e) * ((n : ℝ) * D)) ∧
+      Audit.Best F e a (Audit.state n D L) (a / (1 - e) * Audit.totalState n D L) ∧
+      (a / (1 - e) * Audit.totalState n D L) / (a / (1 - e) * ((n : ℝ) * D)) =
+        1 + ((n : ℝ) - 1) * L / (2 * D)) ∧
+    (∀ {X : Type*} (m : ℕ), 0 < m → ∀ {G : Audit.Dynamics X (2 * m)},
+      Audit.Rich G → ∀ {D L : ℝ}, 0 < D → 0 ≤ L →
+      Audit.Threshold G (1 / 2) (Audit.state (2 * m) D L) (2 * m)
+        (Audit.totalState (2 * m) D L) ∧
+      Audit.Threshold G 0 (Audit.iso (2 * m) D) m ((m : ℝ) * D) ∧
+      Audit.totalState (2 * m) D L / ((m : ℝ) * D) =
+        2 + (((2 * m : ℕ) : ℝ) - 1) * L / D) := by
   sorry
 
 end ActionSufficiency

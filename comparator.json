@@ -3,9 +3,9 @@
   "solution_module": "Solution",
   "theorem_names": [
     "ActionSufficiency.sgsd_conflict_greedy_decision_tree_synthesis",
-    "ActionSufficiency.prefix_storage_and_shifted_rent_minimax",
+    "ActionSufficiency.checkpoint_materialization_and_shifted_rent_minimax",
     "ActionSufficiency.verifiable_disclosure_imitation_pbe_characterization",
-    "ActionSufficiency.trace_step_soundness_and_audit_allocation_minimax"
+    "ActionSufficiency.minimax_trace_audit_game_characterization"
   ],
   "definition_names": [],
   "permitted_axioms": [

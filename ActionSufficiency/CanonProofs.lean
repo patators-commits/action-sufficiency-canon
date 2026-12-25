@@ -1,6 +1,7 @@
 module
 
 public import ActionSufficiency.CanonDefs
+import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Tactic.Linarith
 public import Mathlib.Tactic.LinearCombination
 public import Mathlib.Tactic.NormNum
@@ -413,86 +414,144 @@ theorem sgsd_conflict_greedy_decision_tree_synthesis
     fun _ h => Nat.find_min' ex h
   exact ⟨_, t, opt, g.record t opt hu⟩
 
-namespace Prefix
+namespace Storage
 
-theorem tail_count (n d r : ℕ) :
-    ((powersetCard d (range n)).filter (PrefixTail n r)).card =
-      (n - r).choose d := by
-  have e : (powersetCard d (range n)).filter (PrefixTail n r) =
-      powersetCard d (range (n - r)) := by
-    ext S
-    simp only [mem_filter,mem_powersetCard]
-    constructor
-    · rintro ⟨⟨_,hd⟩,ht⟩
-      exact ⟨fun x hx => mem_range.mpr (ht x hx),hd⟩
-    · rintro ⟨hs,hd⟩
-      refine ⟨⟨?_,hd⟩,?_⟩
-      · intro x hx
-        exact mem_range.mpr ((mem_range.mp (hs hx)).trans_le (Nat.sub_le _ _))
-      · exact fun x hx => mem_range.mp (hs hx)
-  rw [e,card_powersetCard,card_range]
-
-private theorem hockey (n d : ℕ) :
-    (∑ r ∈ range n, (n - (r + 1)).choose d) = n.choose (d + 1) := by
+private lemma ramp (n : ℕ) :
+    (∑ i : Fin n, (i.val : ℝ)) = (n : ℝ) * ((n : ℝ) - 1) / 2 := by
   induction n with
   | zero => simp
   | succ n ih =>
-    rw [sum_range_succ']
-    simp only [Nat.succ_sub_succ_eq_sub,Nat.sub_zero]
-    rw [ih,Nat.choose_succ_succ,add_comm]
+    rw [Fin.sum_univ_castSucc]
+    change (∑ i : Fin n, (i.val : ℝ)) + (n : ℝ) = _
+    rw [ih, Nat.cast_succ]
+    ring
 
-theorem completion_sum (n d : ℕ) :
-    (∑ S ∈ powersetCard d (range n), completionEdges n S) =
-      n.choose (d + 1) := by
-  unfold completionEdges
-  rw [sum_comm]
-  calc
-    _ = ∑ r ∈ range n, (n - (r + 1)).choose d := by
-      apply sum_congr rfl
-      intro r _
-      rw [← tail_count n d (r + 1),← sum_filter]
-      simp
-    _ = _ := hockey n d
-
-private theorem adjacent (n d : ℕ) :
-    ((n.choose (d+1) : ℕ) : ℚ) * ((d : ℚ) + 1) =
-      ((n : ℚ) - d) * (n.choose d : ℚ) := by
-  induction n generalizing d with
+private lemma mark_sum (k n : ℕ) (hk : k ≤ n) :
+    (∑ i : Fin n, mark k i) = k := by
+  induction n with
   | zero =>
-    cases d <;> simp
+    have h : k = 0 := by omega
+    subst k
+    simp
   | succ n ih =>
-    cases d with
-    | zero => simp
-    | succ d =>
-      have x := ih d
-      have y := ih (d+1)
-      rw [Nat.choose_succ_succ,Nat.choose_succ_succ]
-      push_cast at x y ⊢
-      linarith only [x,y]
+    by_cases h : k ≤ n
+    · rw [Fin.sum_univ_castSucc]
+      change (∑ i : Fin n, mark k i) + (if n < k then 1 else 0) = k
+      rw [ih h, if_neg (not_lt.mpr h), Nat.add_zero]
+    · have ho : ∀ i : Fin (n + 1), mark k i = 1 := by
+        intro i
+        exact if_pos (by omega)
+      have hs : (∑ i : Fin (n + 1), mark k i) = n + 1 := by simp [ho]
+      rw [hs]
+      omega
 
-theorem expectation (n d : ℕ) (hd : 1 ≤ d) (hn : d ≤ n) :
-    let E := ((∑ S ∈ powersetCard d (range n),
-      completionEdges n S : ℕ) : ℚ) /
-      ((powersetCard d (range n)).card : ℚ)
-    E = ((n : ℚ) - d) / (d + 1) ∧
-    E + 1 = ((n : ℚ) + 1) / (d + 1) := by
-  dsimp only
-  rw [completion_sum,card_powersetCard,card_range]
-  have hp : (0 : ℚ) < (n.choose d : ℚ) := by
-    exact_mod_cast Nat.choose_pos hn
-  have hq : (0 : ℚ) < (d : ℚ) + 1 := by positivity
-  have e : (n.choose (d+1) : ℚ) / (n.choose d : ℚ) =
-      ((n : ℚ) - d) / (d + 1) := by
-    rw [div_eq_div_iff hp.ne' hq.ne']
-    exact adjacent n d
-  refine ⟨e,?_⟩
-  rw [e]
-  field_simp
-  <;> ring
+def spaced (n K : ℕ) : Layout n K where
+  gap := spacedGap n K
+  total := by
+    unfold spacedGap
+    rw [sum_add_distrib, mark_sum _ _ (Nat.mod_lt (n + 1) (by omega)).le]
+    simpa [nsmul_eq_mul] using Nat.div_add_mod (n + 1) (K + 1)
 
+noncomputable def excess (q k : ℕ) : ℝ :=
+  ((k : ℝ) - q) * ((k : ℝ) - ((q : ℝ) + 1)) / 2
 
+private lemma excess_spec (q k : ℕ) :
+    0 ≤ excess q k ∧ (excess q k = 0 ↔ k = q ∨ k = q + 1) := by
+  constructor
+  · unfold excess
+    apply div_nonneg _ (by norm_num)
+    rcases le_or_gt k q with h | h
+    · have hh : (k : ℝ) ≤ q := by exact_mod_cast h
+      exact mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith)
+    · have hh : (q : ℝ) + 1 ≤ k := by
+        exact_mod_cast (show q + 1 ≤ k from h)
+      exact mul_nonneg (by linarith) (by linarith)
+  · have h : ((k : ℝ) - q) * ((k : ℝ) - ((q + 1 : ℕ) : ℝ)) =
+          excess q k * 2 := by
+      unfold excess
+      push_cast
+      ring
+    constructor
+    · intro hz
+      rw [hz, zero_mul] at h
+      simpa only [mul_eq_zero, sub_eq_zero, Nat.cast_inj] using h
+    · rintro (h | h) <;> rw [h] <;> simp [excess]
 
-end Prefix
+theorem work_decomposition {n K : ℕ} (P : Layout n K) :
+    work P = bound n K + ∑ i, excess ((n + 1) / (K + 1)) (P.gap i) := by
+  let q := (n + 1) / (K + 1)
+  have hs : (∑ i, (P.gap i : ℝ)) = ((n + 1 : ℕ) : ℝ) := by
+    exact_mod_cast P.total
+  calc
+    work P = ∑ i, ((q : ℝ) * (P.gap i : ℝ) -
+        (q : ℝ) * ((q : ℝ) + 1) / 2 + excess q (P.gap i)) := by
+      unfold work
+      apply sum_congr rfl
+      intro i _
+      rw [ramp]
+      unfold excess
+      ring
+    _ = _ := by
+      rw [sum_add_distrib, sum_sub_distrib, ← mul_sum, hs]
+      simp only [bound, q, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+
+theorem prefix_materialization_policy_optimality (n K : ℕ) :
+    work (spaced n K) = bound n K ∧
+    ∀ P : Layout n K, bound n K ≤ work P ∧
+      (work P = bound n K ↔ balanced P) ∧
+      (¬ balanced P → bound n K < work P) := by
+  have aux (P : Layout n K) :
+      bound n K ≤ work P ∧ (work P = bound n K ↔ balanced P) := by
+    have hn : ∀ i ∈ (univ : Finset (Fin (K + 1))),
+        0 ≤ excess ((n + 1) / (K + 1)) (P.gap i) :=
+      fun i _ => (excess_spec _ _).1
+    constructor
+    · rw [work_decomposition]
+      exact le_add_of_nonneg_right (sum_nonneg hn)
+    · constructor
+      · intro he i
+        have hz : (∑ j, excess ((n + 1) / (K + 1)) (P.gap j)) = 0 := by
+          linarith only [he, work_decomposition P]
+        exact (excess_spec _ _).2.mp
+          ((sum_eq_zero_iff_of_nonneg hn).mp hz i (mem_univ i))
+      · intro hb
+        rw [work_decomposition,
+          sum_eq_zero (fun i _ => (excess_spec _ _).2.mpr (hb i)),
+          add_zero]
+  have hc : balanced (spaced n K) := by
+    intro i
+    by_cases hi : i.val < (n + 1) % (K + 1) <;> simp [spaced, spacedGap, mark, hi]
+  refine ⟨(aux _).2.mpr hc, ?_⟩
+  intro P
+  obtain ⟨hl, he⟩ := aux P
+  exact ⟨hl, he, fun h => lt_of_le_of_ne hl (fun e => h (he.mp e.symm))⟩
+
+def edge (n : ℕ) : Layout n 1 where
+  gap := edgeGap n
+  total := by
+    unfold edgeGap
+    rw [Fin.sum_univ_two]
+    exact Nat.add_comm 1 n
+
+theorem strict_edge_witness (n : ℕ) (hn : 3 ≤ n) :
+    work (spaced n 1) < work (edge n) := by
+  obtain ⟨hs, hp⟩ := prefix_materialization_policy_optimality n 1
+  rw [hs]
+  apply (hp (edge n)).2.2
+  intro hb
+  have h := hb 0
+  change 1 = (n + 1) / 2 ∨ 1 = (n + 1) / 2 + 1 at h
+  omega
+
+theorem inclusive_optimality (n K : ℕ) :
+    IsLeast {z : ℝ | ∃ P : InclusiveLayout (n + 1) (K + 1), work P = z}
+      (bound n K) := by
+  obtain ⟨h, hp⟩ := prefix_materialization_policy_optimality n K
+  refine ⟨⟨spaced n K, h⟩, ?_⟩
+  rintro z ⟨P, rfl⟩
+  exact (hp P).1
+
+end Storage
 
 namespace Rent
 
@@ -641,24 +700,29 @@ theorem specialization :
 
 end Rent
 
-theorem prefix_storage_and_shifted_rent_minimax
-    (n d B : ℕ) (a : ℝ) (hd : 1 ≤ d) (hn : d ≤ n)
-    (hB : 1 ≤ B) (ha : 0 ≤ a) :
-    (∀ r, ((powersetCard d (range n)).filter (Prefix.PrefixTail n r)).card =
-      (n - r).choose d) ∧
-    (∑ S ∈ powersetCard d (range n), Prefix.completionEdges n S) =
-      n.choose (d + 1) ∧
-    (let E := ((∑ S ∈ powersetCard d (range n),
-      Prefix.completionEdges n S : ℕ) : ℚ) /
-      ((powersetCard d (range n)).card : ℚ)
-     E = ((n : ℚ) - d) / (d + 1) ∧ E + 1 = ((n : ℚ) + 1) / (d + 1)) ∧
+theorem checkpoint_materialization_and_shifted_rent_minimax
+    (n K B : ℕ) (a : ℝ) (hB : 1 ≤ B) (ha : 0 ≤ a) :
+    ((∃ S : Storage.Layout n K, S.gap = Storage.spacedGap n K ∧
+        Storage.work S = Storage.bound n K) ∧
+      (∀ P : Storage.Layout n K,
+        Storage.bound n K ≤ Storage.work P ∧
+        (Storage.work P = Storage.bound n K ↔ Storage.balanced P) ∧
+        (¬ Storage.balanced P → Storage.bound n K < Storage.work P)) ∧
+      (3 ≤ n → ∃ S E : Storage.Layout n 1,
+        S.gap = Storage.spacedGap n 1 ∧ E.gap = Storage.edgeGap n ∧
+        Storage.work S < Storage.work E) ∧
+      IsLeast {z : ℝ | ∃ P : Storage.InclusiveLayout (n + 1) (K + 1), Storage.work P = z}
+        (Storage.bound n K)) ∧
     (Rent.Online (Rent.star B a) ∧
       (∀ k, Rent.bill B a (Rent.star B a) k = Rent.rate B a * Rent.offline B a k) ∧
       (∀ s, Rent.Online s → ∃ k, Rent.rate B a * Rent.offline B a (k + 1) ≤
         Rent.bill B a s (k + 1))) ∧
-    Rent.rate 2 1 = 8 / 7 ∧ (8 / 7 : ℝ) < 7 / 6 ∧ (7 / 6 : ℝ) < 5 / 4 :=
-  ⟨Prefix.tail_count n d, Prefix.completion_sum n d, Prefix.expectation n d hd hn,
-   Rent.shifted_rent_minimax B a hB ha, Rent.specialization⟩
+    Rent.rate 2 1 = 8 / 7 ∧ (8 / 7 : ℝ) < 7 / 6 ∧ (7 / 6 : ℝ) < 5 / 4 := by
+  obtain ⟨hs, hp⟩ := Storage.prefix_materialization_policy_optimality n K
+  refine ⟨⟨⟨Storage.spaced n K, rfl, hs⟩, hp, ?_, Storage.inclusive_optimality n K⟩,
+    Rent.shifted_rent_minimax B a hB ha, Rent.specialization⟩
+  intro hn3
+  exact ⟨Storage.spaced n 1, Storage.edge n, rfl, rfl, Storage.strict_edge_witness n hn3⟩
 
 noncomputable section
 
@@ -1216,127 +1280,454 @@ theorem verifiable_disclosure_two_regime_pbe_attainment
 
 
 
-private theorem traceSound {X : Type*} (N : ℕ) (F : Fin N → X → X)
-    (x : Fin (N + 1) → X) (h : ∀ i : Fin N, F i (x i.castSucc) = x i.succ) :
-    x (Fin.last N) = foldTrace N F (x 0) := by
-  induction N with
-  | zero => rfl
+namespace Audit
+
+variable {X : Type*} {n : ℕ} {F : Dynamics X n} {x : Trace X n}
+
+theorem local_to_global (F : Dynamics X n) (x : Trace X n)
+    (h : ∀ i, F i (x i.castSucc) = x i.succ) :
+    x (Fin.last n) = foldTrace n F (x 0) := by
+  have aux (k : ℕ) (hk : k ≤ n) :
+      x ⟨k, by omega⟩ = walk F (x 0) k := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      have hk' : k < n := by omega
+      rw [walk, dif_pos hk']
+      exact (h ⟨k, hk'⟩).symm.trans
+        (congrArg (F ⟨k, hk'⟩) (ih hk'.le))
+  exact aux n le_rfl
+
+theorem invalid_has_fault (hx : Bad F x) : ∃ i, Fault F x i := by
+  by_contra h
+  apply hx
+  apply local_to_global
+  intro i
+  by_contra hi
+  exact h ⟨i, hi⟩
+
+lemma visible_fault (hx : Bad F x) :
+    ∃ i, Fault F x i ∧ Visible F i := by
+  let S := univ.filter (Fault F x)
+  obtain ⟨j, hj⟩ := invalid_has_fault hx
+  have hn : S.Nonempty := ⟨j, mem_filter.mpr ⟨mem_univ _, hj⟩⟩
+  exact ⟨S.max' hn, (mem_filter.mp (S.max'_mem hn)).2,
+    x, hx, fun k hk => S.le_max' k (mem_filter.mpr ⟨mem_univ _, hk⟩)⟩
+
+theorem singleton_isolation {i : Fin n} (hi : Visible F i) :
+    ∃ z, Bad F z ∧ ∀ j, Fault F z j ↔ j = i := by
+  obtain ⟨x, hx, hs⟩ := hi
+  let y : Trace X n := fun t => walk F (x 0) t.val
+  have hy (j : Fin n) : F j (y j.castSucc) = y j.succ := by
+    change F j (walk F (x 0) j.val) = walk F (x 0) (j.val + 1)
+    rw [walk, dif_pos j.isLt]
+  let z : Trace X n := fun t => if t.val ≤ i.val then y t else x t
+  have h0 : z 0 = x 0 := if_pos (Nat.zero_le i.val)
+  have he : z (Fin.last n) = x (Fin.last n) := if_neg (not_le.mpr i.isLt)
+  have hz : Bad F z := by
+    unfold Bad
+    rw [h0, he]
+    exact hx
+  have uniq (k : Fin n) (hk : Fault F z k) : k = i := by
+    unfold Fault at hk
+    rcases lt_trichotomy k.val i.val with h | h | h
+    · rw [show z k.castSucc = y k.castSucc from if_pos h.le,
+          show z k.succ = y k.succ from if_pos (Nat.succ_le_of_lt h)] at hk
+      exact (hk (hy k)).elim
+    · exact Fin.ext h
+    · rw [show z k.castSucc = x k.castSucc from if_neg (not_le.mpr h),
+          show z k.succ = x k.succ from
+            if_neg (not_le.mpr (Nat.lt_succ_of_lt h))] at hk
+      exact (not_le.mpr h (hs k hk)).elim
+  obtain ⟨l, hl⟩ := invalid_has_fault hz
+  refine ⟨z, hz, fun k => ⟨uniq k, fun e => ?_⟩⟩
+  rw [e, ← uniq l hl]
+  exact hl
+
+theorem boolean_single_faults (n : ℕ) : Rich (stay n) := by
+  intro i
+  let x : Trace Bool n := fun t => decide (i.val < t.val)
+  have hw (k : ℕ) : walk (stay n) false k = false := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [walk]
+      split <;> simp [stay, ih]
+  refine ⟨x, ?_, ?_⟩
+  · simp [Bad, foldTrace, x, hw, i.isLt]
+  · intro j hj
+    by_contra h
+    have h₁ : i.val < j.val := lt_of_not_ge h
+    have h₂ : i.val < j.val + 1 := by omega
+    exact hj (by simp [stay, x, h₁, h₂])
+
+lemma detect_single (P : Policy n) (e : ℝ) {i : Fin n}
+    (hs : ∀ j, Fault F x j ↔ j = i) :
+    detect F P e x = step P e i := by
+  simp [detect, step, hs]
+
+theorem safe_iff (P : Policy n) {e a : ℝ} (he : 0 ≤ e ∧ e < 1) :
+    Safe F P e a ↔ ∀ i, Visible F i → a ≤ step P e i := by
+  constructor
+  · intro h i hi
+    obtain ⟨z, hz, hs⟩ := singleton_isolation hi
+    rw [← detect_single P e hs]
+    exact h z hz
+  · intro h x hx
+    obtain ⟨i, hi, hv⟩ := visible_fault hx
+    apply (h i hv).trans
+    unfold step detect
+    apply sum_le_sum
+    intro s _
+    apply mul_le_mul_of_nonneg_left _ (P.nonneg s)
+    apply sub_le_sub_left
+    apply pow_le_pow_of_le_one he.1 he.2.le
+    have ht := single_le_sum
+      (f := fun j => if Fault F x j then P.R s j else 0)
+      (fun j _ => Nat.zero_le _) (mem_univ i)
+    simpa only [if_pos hi] using ht
+
+lemma mean_floor (P : Policy n) {e a : ℝ}
+    (he : 0 ≤ e ∧ e < 1) (i : Fin n) (h : a ≤ step P e i) :
+    a / (1 - e) ≤ mean P i := by
+  have hb (k : ℕ) : 1 - e ^ k ≤ (k : ℝ) * (1 - e) := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [pow_succ, Nat.cast_succ]
+      nlinarith [mul_le_mul_of_nonneg_left ih he.1,
+        mul_nonneg (show 0 ≤ (k : ℝ) by positivity) (sq_nonneg (1 - e))]
+  apply (div_le_iff₀ (sub_pos.mpr he.2)).mpr
+  apply h.trans
+  unfold step mean
+  rw [sum_mul]
+  apply sum_le_sum
+  intro s _
+  rw [mul_assoc]
+  exact mul_le_mul_of_nonneg_left (hb _) (P.nonneg s)
+
+def coin (u : ℝ) (hu : 0 ≤ u ∧ u ≤ 1)
+    (f g : Fin n → ℕ) : Policy n where
+  m := 2
+  w s := if s = 0 then u else 1 - u
+  R s := if s = 0 then f else g
+  nonneg s := by
+    split
+    · exact hu.1
+    · exact sub_nonneg.mpr hu.2
+  mass := by
+    rw [Fin.sum_univ_two]
+    simp
+
+lemma coin_all (u : ℝ) (hu : 0 ≤ u ∧ u ≤ 1)
+    (f g : Fin n → ℕ) (H : (Fin n → ℕ) → Prop)
+    (hf : H f) (hg : H g) :
+    ∀ s, H ((coin u hu f g).R s) := by
+  change ∀ s : Fin 2, H (if s = 0 then f else g)
+  intro s
+  split
+  · exact hf
+  · exact hg
+
+lemma coin_mean (u : ℝ) (hu : 0 ≤ u ∧ u ≤ 1)
+    (f g : Fin n → ℕ) (i : Fin n) :
+    mean (coin u hu f g) i = u * (f i : ℝ) + (1 - u) * (g i : ℝ) := by
+  change (∑ s : Fin 2, (if s = 0 then u else 1 - u) *
+    (((if s = 0 then f else g) i : ℕ) : ℝ)) = _
+  rw [Fin.sum_univ_two]
+  simp
+
+lemma coin_step (u : ℝ) (hu : 0 ≤ u ∧ u ≤ 1)
+    (f g : Fin n → ℕ) (e : ℝ) (i : Fin n) :
+    step (coin u hu f g) e i =
+      u * (1 - e ^ f i) + (1 - u) * (1 - e ^ g i) := by
+  change (∑ s : Fin 2, (if s = 0 then u else 1 - u) *
+    (1 - e ^ ((if s = 0 then f else g) i))) = _
+  rw [Fin.sum_univ_two]
+  simp
+
+theorem general_minimax (F : Dynamics X n) {e a : ℝ}
+    (he : 0 ≤ e ∧ e < 1) (ha : 0 < a ∧ a ≤ 1 - e)
+    (c : Fin n → ℝ) (hc : ∀ i, 0 < c i) :
+    Best F e a c (∑ i, target F (a / (1 - e)) i * c i) := by
+  let u := a / (1 - e)
+  have hd : 0 < 1 - e := sub_pos.mpr he.2
+  have hu : 0 ≤ u ∧ u ≤ 1 :=
+    ⟨div_nonneg ha.1.le hd.le, (div_le_one hd).mpr ha.2⟩
+  let f : Fin n → ℕ := fun i => if Visible F i then 1 else 0
+  let Q := coin u hu f (fun _ => 0)
+  have hQ (i : Fin n) : mean Q i = target F u i := by
+    unfold Q
+    rw [coin_mean]
+    by_cases h : Visible F i <;> simp [f, target, h]
+  constructor
+  · refine ⟨Q, (safe_iff Q he).mpr ?_, ?_⟩
+    · intro i hi
+      have heq : u * (1 - e) = a := div_mul_cancel₀ _ hd.ne'
+      unfold Q
+      rw [coin_step]
+      simp [f, hi, heq]
+    · exact sum_congr rfl (fun i _ => congrArg (· * c i) (hQ i))
+  · intro P hp
+    have hl (i : Fin n) : target F u i ≤ mean P i := by
+      by_cases hi : Visible F i
+      · rw [target, if_pos hi]
+        exact mean_floor P he i ((safe_iff P he).mp hp i hi)
+      · rw [target, if_neg hi]
+        exact sum_nonneg (fun s _ =>
+          mul_nonneg (P.nonneg s) (Nat.cast_nonneg _))
+    have hm (i : Fin n) : target F u i * c i ≤ mean P i * c i :=
+      mul_le_mul_of_nonneg_right (hl i) (hc i).le
+    refine ⟨sum_le_sum (fun i _ => hm i), ?_⟩
+    constructor
+    · intro h i
+      have hz : (∑ j, (mean P j * c j - target F u j * c j)) = 0 := by
+        rw [sum_sub_distrib, sub_eq_zero]
+        exact h
+      have hi := (sum_eq_zero_iff_of_nonneg
+        (fun j _ => sub_nonneg.mpr (hm j))).mp hz i (mem_univ i)
+      exact mul_right_cancel₀ (hc i).ne' (sub_eq_zero.mp hi)
+    · intro h
+      exact sum_congr rfl (fun i _ => congrArg (· * c i) (h i))
+
+lemma rich_minimax (hr : Rich F) {e a : ℝ}
+    (he : 0 ≤ e ∧ e < 1) (ha : 0 < a ∧ a ≤ 1 - e)
+    (c : Fin n → ℝ) (hc : ∀ i, 0 < c i) :
+    Best F e a c (a / (1 - e) * ∑ i, c i) := by
+  have h := general_minimax F he ha c hc
+  have ht (i : Fin n) : target F (a / (1 - e)) i = a / (1 - e) := if_pos (hr i)
+  simpa only [ht, ← mul_sum] using h
+
+theorem underbudget_singleton (hn : 0 < n) (hr : Rich F)
+    {e a : ℝ} (he : 0 ≤ e ∧ e < 1)
+    (P : Policy n) (c : Fin n → ℝ) (hc : ∀ i, 0 < c i)
+    (hb : cost P c < a / (1 - e) * ∑ i, c i) :
+    ∃ i x, (∀ j, mean P i ≤ mean P j) ∧ Bad F x ∧
+      (∀ j, Fault F x j ↔ j = i) ∧ detect F P e x < a := by
+  have hn' : (univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, mem_univ _⟩
+  obtain ⟨i, _, hi⟩ := univ.exists_min_image (mean P) hn'
+  obtain ⟨z, hz, hs⟩ := singleton_isolation (hr i)
+  refine ⟨i, z, fun j => hi j (mem_univ _), hz, hs, ?_⟩
+  rw [detect_single P e hs]
+  apply lt_of_not_ge
+  intro h
+  apply (not_le.mpr hb)
+  rw [mul_sum]
+  exact sum_le_sum (fun j _ => mul_le_mul_of_nonneg_right
+    ((mean_floor P he i h).trans (hi j (mem_univ _))) (hc j).le)
+
+private lemma audit_ramp (n : ℕ) :
+    (∑ i : Fin n, (i.val : ℝ)) = (n : ℝ) * ((n : ℝ) - 1) / 2 := by
+  induction n with
+  | zero => simp
   | succ n ih =>
-    have e := ih (fun i => F i.castSucc) (fun i => x i.castSucc)
-      (fun i => h i.castSucc)
-    exact (h (Fin.last n)).symm.trans (congrArg (F (Fin.last n)) e)
+    rw [Fin.sum_univ_castSucc]
+    change (∑ i : Fin n, (i.val : ℝ)) + (n : ℝ) = _
+    rw [ih, Nat.cast_succ]
+    ring
 
-private theorem traceRun {X : Type*} (N : ℕ) (F : Fin N → X → X) (z : X) :
-    ∃ x : Fin (N + 1) → X, x 0 = z ∧ ∀ i : Fin N, F i (x i.castSucc) = x i.succ := by
-  induction N generalizing z with
-  | zero => exact ⟨fun _ => z, rfl, fun i => Fin.elim0 i⟩
+private lemma audit_mark_sum (k n : ℕ) (hk : k ≤ n) :
+    (∑ i : Fin n, Storage.mark k i) = k := by
+  induction n with
+  | zero =>
+    have h : k = 0 := by omega
+    subst k
+    simp
   | succ n ih =>
-    obtain ⟨y, hy, hs⟩ := ih (fun i => F i.succ) (F 0 z)
-    refine ⟨fun i => Fin.cases (motive := fun _ => X) z y i, rfl, ?_⟩
-    intro i
-    refine Fin.cases ?_ (fun j => ?_) i
-    · exact hy.symm
-    · exact hs j
-
-private theorem noisyBound {N : ℕ} (r : Fin N → ℕ) :
-    (3 * (N : ℝ) - (↑(∑ i, r i) : ℝ)) / 4 ≤ ∑ i, (1 / 2 : ℝ) ^ r i := by
-  have tangent (k : ℕ) : (3 - (k : ℝ)) / 4 ≤ (1 / 2 : ℝ) ^ k := by
-    by_cases h : 3 ≤ k
-    · have e : (3 : ℝ) ≤ k := by exact_mod_cast h
-      exact le_trans (show (3 - (k : ℝ)) / 4 ≤ 0 by linarith) (by positivity)
-    · have e : k = 0 ∨ k = 1 ∨ k = 2 := by omega
-      rcases e with rfl | rfl | rfl <;> norm_num
-  have h := sum_le_sum (s := univ) (fun i _ => tangent (r i))
-  simp only [div_eq_mul_inv, ← sum_mul, sum_sub_distrib] at h
-  simpa [div_eq_mul_inv, nsmul_eq_mul, Nat.cast_sum, mul_comm] using h
-
-private theorem zeroCount {N : ℕ} (r : Fin N → ℕ) :
-    missZero r + (∑ i, if r i = 0 then 0 else 1) = N := by
-  have e : missZero r = ∑ i, if r i = 0 then 1 else 0 := by
-    simp [missZero, ← sum_filter]
-  have f (a : ℕ) :
-      (if a = 0 then 1 else 0) + (if a = 0 then 0 else 1) = (1 : ℕ) := by
-    split <;> simp
-  rw [e, ← sum_add_distrib]
-  simp [f]
-
-theorem trace_step_soundness_and_audit_allocation_minimax
-    {X : Type*} (N : ℕ) (F : Fin N → X → X) (ε : ℝ) (h0 : 0 ≤ ε) (h1 : ε ≤ 1) :
-    (∀ x : Fin (N + 1) → X, (∀ i : Fin N, F i (x i.castSucc) = x i.succ) →
-      x (Fin.last N) = foldTrace N F (x 0)) ∧
-    (∀ z : X, ∃ x : Fin (N + 1) → X, x 0 = z ∧
-      (∀ i : Fin N, F i (x i.castSucc) = x i.succ) ∧ x (Fin.last N) = foldTrace N F z) ∧
-    (∀ a b : ℕ, b + 2 ≤ a → ε ^ (a - 1) + ε ^ (b + 1) ≤ ε ^ a + ε ^ b) ∧
-    (∀ r : Fin N → ℕ, (3 * (N : ℝ) - (↑(∑ i, r i) : ℝ)) / 4 ≤
-      ∑ i, (1 / 2 : ℝ) ^ r i) ∧
-    (∀ r : Fin N → ℕ, (∑ i, r i) = N → (N : ℝ) / 2 ≤ ∑ i, (1 / 2 : ℝ) ^ r i) ∧
-    (∀ r : Fin N → ℕ, (∑ i, r i) < N → (N : ℝ) / 2 < ∑ i, (1 / 2 : ℝ) ^ r i) ∧
-    ((∑ _ : Fin N, (1 : ℕ)) = N ∧
-      (∑ _ : Fin N, (1 / 2 : ℝ) ^ (1 : ℕ)) = (N : ℝ) / 2) ∧
-    (∀ m : ℕ, 0 < m → N = 2 * m →
-      (∀ r : Fin N → ℕ, (∑ i, r i) < m → m < missZero r) ∧
-      (let r : Fin N → ℕ := fun i => if i.val < m then 1 else 0
-       (∑ i, r i) = m ∧ (missZero r : ℝ) / N = 1 / 2) ∧
-      ∀ D L : ℝ, 0 < D → 0 ≤ L →
-        ((N : ℝ) * D + ((N : ℝ) * ((N : ℝ) - 1) / 2) * L) / ((m : ℝ) * D) =
-          2 + ((N : ℝ) - 1) * L / D) := by
-  refine ⟨traceSound N F, ?_, ?_, fun r => noisyBound r, ?_, ?_, ?_, ?_⟩
-  · intro z
-    obtain ⟨x, e, h⟩ := traceRun N F z
-    exact ⟨x, e, h, (traceSound N F x h).trans (congrArg (foldTrace N F) e)⟩
-  · intro a b h
-    have p := pow_le_pow_of_le_one h0 h1 (show b ≤ a - 1 by omega)
-    have e : ε ^ a = ε ^ (a - 1) * ε := by
-      rw [← pow_succ, Nat.sub_add_cancel (show 1 ≤ a by omega)]
-    rw [e, pow_succ ε b]
-    linarith only [mul_nonneg (sub_nonneg.mpr h1) (sub_nonneg.mpr p)]
-  · intro r h
-    have e := noisyBound r
-    rw [h] at e
-    linarith
-  · intro r h
-    have e : (↑(∑ i, r i) : ℝ) < N := by exact_mod_cast h
-    linarith [noisyBound r]
-  · constructor
-    · simp
-    · simp [nsmul_eq_mul]; ring
-  · intro m hm hN
-    have hp : (0 : ℝ) < m := by exact_mod_cast hm
-    refine ⟨?_, ?_, ?_⟩
-    · intro r h
-      have e : (∑ i, if r i = 0 then 0 else 1) ≤ ∑ i, r i := by
-        apply sum_le_sum
-        intro i _
-        split <;> omega
-      have u := zeroCount r
+    by_cases h : k ≤ n
+    · rw [Fin.sum_univ_castSucc]
+      change (∑ i : Fin n, Storage.mark k i) + (if n < k then 1 else 0) = k
+      rw [ih h, if_neg (not_lt.mpr h), Nat.add_zero]
+    · have ho : ∀ i : Fin (n + 1), Storage.mark k i = 1 := by
+        intro i
+        exact if_pos (by omega)
+      have hs : (∑ i : Fin (n + 1), Storage.mark k i) = n + 1 := by simp [ho]
+      rw [hs]
       omega
-    · let r : Fin N → ℕ := fun i => if i.val < m then 1 else 0
-      let k : Fin N := ⟨m, by omega⟩
-      have ef : (univ.filter fun i : Fin N => i.val < m) = Iio k := by
-        ext i
-        simp only [mem_filter, mem_univ, true_and, mem_Iio]
-        rfl
-      have er : (∑ i, r i) = m := by
-        change (∑ i : Fin N, if i.val < m then 1 else 0) = m
-        rw [← sum_filter, ef]
-        simp [Fin.card_Iio, k]
-      have eb : (∑ i, if r i = 0 then 0 else 1) = ∑ i, r i := by
-        apply sum_congr rfl
-        intro i _
-        dsimp [r]
-        split <;> simp
-      have ec := zeroCount r
-      have ez : missZero r = m := by omega
-      change (∑ i, r i) = m ∧ (missZero r : ℝ) / N = 1 / 2
-      refine ⟨er, ?_⟩
-      rw [ez, hN]
-      push_cast
-      field_simp <;> ring
-    · intro D L hD _
-      rw [hN]
-      push_cast
-      field_simp <;> ring
 
+lemma prices (n : ℕ) (D L : ℝ) :
+    (∑ i, iso n D i) = (n : ℝ) * D ∧
+    (∑ i, state n D L i) = totalState n D L := by
+  constructor
+  · simp [iso, nsmul_eq_mul]
+  · unfold state totalState
+    rw [sum_add_distrib, ← sum_mul, audit_ramp]
+    simp [nsmul_eq_mul]
+
+theorem minimax_trace_audit_game_comparison
+    (hn : 0 < n) (hr : Rich F) {e a D L : ℝ}
+    (he : 0 ≤ e ∧ e < 1) (ha : 0 < a ∧ a ≤ 1 - e)
+    (hD : 0 < D) (hL : 0 ≤ L) :
+    Best F e a (iso n D) (a / (1 - e) * ((n : ℝ) * D)) ∧
+    Best F e a (state n D L) (a / (1 - e) * totalState n D L) ∧
+    (a / (1 - e) * totalState n D L) / (a / (1 - e) * ((n : ℝ) * D)) =
+      1 + ((n : ℝ) - 1) * L / (2 * D) := by
+  obtain ⟨hi, hs⟩ := prices n D L
+  have h₁ := rich_minimax hr he ha (iso n D) (fun _ => hD)
+  have h₂ := rich_minimax hr he ha (state n D L)
+    (fun i => add_pos_of_pos_of_nonneg hD (mul_nonneg (Nat.cast_nonneg i.val) hL))
+  rw [hi] at h₁
+  rw [hs] at h₂
+  refine ⟨h₁, h₂, ?_⟩
+  have hu : 0 < a / (1 - e) := div_pos ha.1 (sub_pos.mpr he.2)
+  have hnr : 0 < (n : ℝ) := by exact_mod_cast hn
+  generalize hv : a / (1 - e) = v at hu ⊢
+  unfold totalState
+  field_simp
+
+lemma cost_le_paid (P : Policy n) (c : Fin n → ℝ) {B : ℝ}
+    (h : Paid P c B) : cost P c ≤ B := by
+  unfold cost mean
+  simp only [sum_mul, mul_assoc]
+  rw [sum_comm]
+  calc
+    _ ≤ ∑ s, P.w s * B := by
+      apply sum_le_sum
+      intro s _
+      rw [← mul_sum]
+      exact mul_le_mul_of_nonneg_left (h s) (P.nonneg s)
+    _ = B := by rw [← sum_mul, P.mass, one_mul]
+
+lemma threshold_of_witness (hr : Rich F) {e B : ℝ}
+    (he : 0 ≤ e ∧ e < 1) (ha : (1 : ℝ) / 2 ≤ 1 - e)
+    (c : Fin n → ℝ) (hc : ∀ i, 0 < c i) (t : ℕ)
+    (ht : (1 / 2) / (1 - e) * (n : ℝ) = (t : ℝ))
+    (hb : (1 / 2) / (1 - e) * (∑ i, c i) = B)
+    (hw : ∃ P, Safe F P e (1 / 2) ∧ Cap P t ∧ Paid P c B) :
+    Threshold F e c t B := by
+  refine ⟨hw, ?_⟩
+  intro P hp
+  have ha' : 0 < (1 : ℝ) / 2 ∧ (1 : ℝ) / 2 ≤ 1 - e := ⟨by norm_num, ha⟩
+  have h₁ := (rich_minimax hr he ha' (iso n 1) (fun _ => zero_lt_one)).2 P hp
+  have h₂ := (rich_minimax hr he ha' c hc).2 P hp
+  have hl := h₁.1
+  rw [(prices n 1 0).1, mul_one, ht] at hl
+  constructor
+  · intro k hk
+    have hp' : Paid P (iso n 1) (k : ℝ) := by
+      intro s
+      simp only [iso, mul_one]
+      exact_mod_cast hk s
+    have h := hl.trans (cost_le_paid P _ hp')
+    exact_mod_cast h
+  · intro b h
+    rw [← hb]
+    exact h₂.1.trans (cost_le_paid P c h)
+
+theorem noisy_threshold (hr : Rich F) {D L : ℝ}
+    (hD : 0 < D) (hL : 0 ≤ L) :
+    Threshold F (1 / 2) (state n D L) n (totalState n D L) := by
+  apply threshold_of_witness hr (by norm_num) (by norm_num) (state n D L)
+    (fun i => add_pos_of_pos_of_nonneg hD
+      (mul_nonneg (Nat.cast_nonneg i.val) hL)) n
+  · ring
+  · rw [(prices n D L).2]
+    ring
+  · let f : Fin n → ℕ := fun _ => 1
+    let P : Policy n := coin 1 (by norm_num) f f
+    have hR : ∀ s, P.R s = f :=
+      coin_all 1 (by norm_num) f f (fun r => r = f) rfl rfl
+    refine ⟨P, (safe_iff P (by norm_num :
+      0 ≤ (1 : ℝ) / 2 ∧ (1 : ℝ) / 2 < 1)).mpr ?_, ?_, ?_⟩
+    · intro i _
+      unfold P
+      rw [coin_step]
+      norm_num [f]
+    · intro s
+      rw [hR s]
+      simp [f]
+    · intro s
+      rw [hR s]
+      simp only [f, Nat.cast_one, one_mul]
+      exact (prices n D L).2.le
+
+theorem noiseless_threshold (m : ℕ)
+    {G : Dynamics X (2 * m)} (hr : Rich G) {D : ℝ} (hD : 0 < D) :
+    Threshold G 0 (iso (2 * m) D) m ((m : ℝ) * D) := by
+  apply threshold_of_witness hr
+    (by norm_num) (by norm_num) (iso (2 * m) D) (fun _ => hD) m
+  · push_cast
+    ring
+  · rw [(prices (2 * m) D 0).1]
+    push_cast
+    ring
+  · let f : Fin (2 * m) → ℕ := Storage.mark m
+    let g : Fin (2 * m) → ℕ := fun i => if i.val < m then 0 else 1
+    have hf : ∑ i, f i = m := audit_mark_sum m (2 * m) (by omega)
+    have hg : ∑ i, g i = m := by
+      have ha : ∀ i, f i + g i = 1 := by
+        intro i
+        by_cases h : i.val < m <;> simp [f, g, Storage.mark, h]
+      have h : ∑ i, (f i + g i) = 2 * m := by simp [ha]
+      rw [sum_add_distrib, hf] at h
+      omega
+    let P := coin (1 / 2) (by norm_num) f g
+    have hc : ∀ s, ∑ i, P.R s i = m :=
+      coin_all (1 / 2) (by norm_num) f g (fun r => ∑ i, r i = m) hf hg
+    refine ⟨P, (safe_iff P (by norm_num :
+      0 ≤ (0 : ℝ) ∧ (0 : ℝ) < 1)).mpr ?_, fun s => (hc s).le, ?_⟩
+    · intro i _
+      unfold P
+      rw [coin_step]
+      by_cases h : i.val < m <;> norm_num [f, g, Storage.mark, h]
+    · intro s
+      unfold iso
+      rw [← sum_mul]
+      have h : (∑ i, (P.R s i : ℝ)) = (m : ℝ) := by exact_mod_cast hc s
+      rw [h]
+
+theorem discrete_budget_comparison (m : ℕ) (hm : 0 < m)
+    {G : Dynamics X (2 * m)} (hr : Rich G)
+    {D L : ℝ} (hD : 0 < D) (hL : 0 ≤ L) :
+    Threshold G (1 / 2) (state (2 * m) D L) (2 * m) (totalState (2 * m) D L) ∧
+    Threshold G 0 (iso (2 * m) D) m ((m : ℝ) * D) ∧
+    totalState (2 * m) D L / ((m : ℝ) * D) =
+      2 + (((2 * m : ℕ) : ℝ) - 1) * L / D := by
+  refine ⟨noisy_threshold hr hD hL, noiseless_threshold m hr hD, ?_⟩
+  have hm' : 0 < (m : ℝ) := by exact_mod_cast hm
+  unfold totalState
+  push_cast
+  field_simp <;> ring
+
+end Audit
+
+theorem minimax_trace_audit_game_characterization :
+    (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) (x : Audit.Trace X n),
+      (∀ i, F i (x i.castSucc) = x i.succ) → x (Fin.last n) = Audit.foldTrace n F (x 0)) ∧
+    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n} {i : Fin n},
+      Audit.Visible F i → ∃ z, Audit.Bad F z ∧ ∀ j, Audit.Fault F z j ↔ j = i) ∧
+    (∀ n : ℕ, Audit.Rich (Audit.stay n)) ∧
+    (∀ {X : Type*} {n : ℕ} (F : Audit.Dynamics X n) {e a : ℝ},
+      (0 ≤ e ∧ e < 1) → (0 < a ∧ a ≤ 1 - e) →
+      ∀ (c : Fin n → ℝ), (∀ i, 0 < c i) →
+        Audit.Best F e a c (∑ i, Audit.target F (a / (1 - e)) i * c i)) ∧
+    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n},
+      0 < n → Audit.Rich F → ∀ {e a : ℝ}, (0 ≤ e ∧ e < 1) →
+      ∀ (P : Audit.Policy n) (c : Fin n → ℝ), (∀ i, 0 < c i) →
+        Audit.cost P c < a / (1 - e) * ∑ i, c i →
+        ∃ i x, (∀ j, Audit.mean P i ≤ Audit.mean P j) ∧ Audit.Bad F x ∧
+          (∀ j, Audit.Fault F x j ↔ j = i) ∧ Audit.detect F P e x < a) ∧
+    (∀ {X : Type*} {n : ℕ} {F : Audit.Dynamics X n},
+      0 < n → Audit.Rich F → ∀ {e a D L : ℝ},
+      (0 ≤ e ∧ e < 1) → (0 < a ∧ a ≤ 1 - e) → 0 < D → 0 ≤ L →
+      Audit.Best F e a (Audit.iso n D) (a / (1 - e) * ((n : ℝ) * D)) ∧
+      Audit.Best F e a (Audit.state n D L) (a / (1 - e) * Audit.totalState n D L) ∧
+      (a / (1 - e) * Audit.totalState n D L) / (a / (1 - e) * ((n : ℝ) * D)) =
+        1 + ((n : ℝ) - 1) * L / (2 * D)) ∧
+    (∀ {X : Type*} (m : ℕ), 0 < m → ∀ {G : Audit.Dynamics X (2 * m)},
+      Audit.Rich G → ∀ {D L : ℝ}, 0 < D → 0 ≤ L →
+      Audit.Threshold G (1 / 2) (Audit.state (2 * m) D L) (2 * m)
+        (Audit.totalState (2 * m) D L) ∧
+      Audit.Threshold G 0 (Audit.iso (2 * m) D) m ((m : ℝ) * D) ∧
+      Audit.totalState (2 * m) D L / ((m : ℝ) * D) =
+        2 + (((2 * m : ℕ) : ℝ) - 1) * L / D) :=
+  ⟨fun F x h => Audit.local_to_global F x h,
+   fun hi => Audit.singleton_isolation hi,
+   Audit.boolean_single_faults,
+   by intro X n F e a he ha c hc; exact Audit.general_minimax F he ha c hc,
+   by intro X n F hn hr e a he P c hc hb; exact Audit.underbudget_singleton hn hr he P c hc hb,
+   by intro X n F hn hr e a D L he ha hD hL; exact Audit.minimax_trace_audit_game_comparison hn hr he ha hD hL,
+   by intro X m hm G hr D L hD hL; exact Audit.discrete_budget_comparison m hm hr hD hL⟩
 
 
 theorem verifiable_disclosure_imitation_pbe_characterization :
