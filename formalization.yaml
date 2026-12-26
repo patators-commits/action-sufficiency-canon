@@ -23,13 +23,17 @@ project:
     paired with the exact randomized online rent-or-buy minimax ratio
     rate(B, a) = (a + 1)/(a + 1 - ((B - 1)/B)^B) over all online survival schedules Online s
     (yielding exact minimax ratio 8/7 < 7/6 < 5/4 at B = 2, a = 1 via 1/7 never-buy mass);
-    (3) Full signaling-game Perfect Bayesian Equilibrium (DisclosurePBE) characterization of
-    paid-inspection verifiable disclosure with heterogeneous bad-type certificate imitation sets:
-    derives min(L * B_imitate(m*), G * L * c / (L - c)) <= buyerLoss directly from sequential
-    rationality and Bayes consistency across all DisclosurePBE (without stipulated bill bounds),
-    proves strict singleton-message obstruction claimedMinimum() < c = buyerLoss when no non-silent
-    certificate exists, and constructs explicit DisclosurePBE profiles attaining both branches
-    whenever a non-silent certificate t != m0 exists; and
+    (3) Off-path sequentially rational Perfect Bayesian Equilibrium (DisclosurePBE)
+    characterization of paid-inspection verifiable disclosure with explicit verifiable posterior
+    beliefs DisclosureBeliefs at every message m : M (including unused off-path messages): proves
+    universal DisclosurePBE buyer-loss minimality min(L * B_imitate(t), G * L * c / (L - c)) <=
+    buyerLoss (together with the trapped-bad-type support bound supportBound and sharp factor-2
+    separation on doubleGame), proves strict singleton-message obstruction claimedMinimum() < c =
+    buyerLoss on M = Unit, establishes the exact necessary and sufficient pure-target attainment
+    dichotomy ((exists s, DisclosurePBE s /\ s.good t = 1 /\ buyerLoss s = claimedMinimum t) <->
+    Safe t /\ trapped t <= threshold) alongside off-path clean-certificate unraveling
+    (B_imitate u = 0 /\ v t < v u -> accept u = 1 /\ good t = 0), and proves unconditional global
+    attainment at every B_imitate-minimizer whenever [Nontrivial M]; and
     (4) All-reliability repeated-inspection minimax N-step trace-audit characterization
     (Audit.Policy vs. Audit.Bad across all target reliabilities a in (0, 1)): partitions (0, 1)
     into multiplicity echelons 1 - e^k <= a < 1 - e^(k+1) with StepCap P k impossibility above
@@ -130,9 +134,12 @@ status:
     Storage.Layout n K (attained by spacedGap n K and strictly suboptimal on edgeGap n for n >= 3),
     and proves the exact randomized online rent-or-buy minimax theorem for rate(B, a) across all
     B >= 1, a >= 0 (with rate 2 1 = 8/7 < 7/6 < 5/4);
-    (3) verifiable_disclosure_imitation_pbe_characterization proves universal DisclosurePBE buyer
-    loss minimality of min(L * B_imitate(m*), G * L * c / (L - c)), singleton-message necessity of
-    a non-silent certificate, and explicit two-regime DisclosurePBE attainment when t != m0; and
+    (3) verifiable_disclosure_imitation_pbe_characterization proves universal off-path
+    sequentially rational DisclosurePBE buyer-loss minimality of min(L * B_imitate(t), G * L * c /
+    (L - c)), singleton-message necessity of a non-silent certificate, the exact necessary and
+    sufficient pure-target attainment criterion Safe t /\ trapped t <= threshold, off-path
+    clean-certificate unraveling when B_imitate u = 0 and v t < v u, and unconditional global
+    attainment at every B_imitate-minimizer when [Nontrivial M]; and
     (4) minimax_trace_audit_game_characterization proves local-to-global N-step trace soundness,
     masked single-fault isolation on visible steps (realized on stay n), the general minimax
     expected-cost saddle point Best F e a c and strict under-budget single-fault evasion across all
@@ -179,11 +186,12 @@ fidelity:
     survival policies Online s (for arbitrary integer threshold B >= 1 and base read cost a >= 0),
     proving that positive never-buy mass achieves the true minimax competitive ratio
     rate(2, 1) = 8/7 < 7/6 < 5/4.
-    (2) Theorem 3 formalizes the full sequential-rational signaling game DisclosureGame with
-    heterogeneous bad-type certificate imitation sets CanSend (deriving min(L * B_imitate(m*),
-    G * L * c / (L - c)) directly from DisclosurePBE rather than stipulated pool bill constraints,
-    and explicitly separating the singleton-message obstruction M = Unit from non-silent
-    certificate attainment t != m0).
+    (2) Theorem 3 formalizes off-path sequentially rational Perfect Bayesian Equilibria
+    (DisclosurePBE) of DisclosureGame with explicit verifiable posterior beliefs DisclosureBeliefs
+    at every message m : M (requiring 0 < mu.bad b -> 0 < p b /\ CanSend b m and optimal buyer
+    responses both on- and off-path), proving the exact pure-target attainment dichotomy
+    Safe t /\ trapped t <= threshold, off-path clean-certificate unraveling when B_imitate u = 0
+    and v t < v u, and unconditional global attainment at every B_imitate-minimizer for [Nontrivial M].
     (3) Theorem 1 formalizes OPT-oblivious unweighted conflict-edge SGSD synthesis with exact
     recurrence rounds d (g.P R) + lg |U| (weighted rational-cost DRD policies are formalized in the
     companion repository patators-commits/drd-sgsd-polylog-approximation).
@@ -214,7 +222,7 @@ alignment:
       lean: "ActionSufficiency.verifiable_disclosure_imitation_pbe_characterization"
       module: "Solution"
       status: "proved"
-      note: "Proves universal DisclosurePBE lower bound min(L * B_imitate(m*), G * L * c / (L - c)), singleton-message necessity of a non-silent certificate, and explicit two-regime DisclosurePBE attainment when t != m0."
+      note: "Proves universal off-path sequentially rational DisclosurePBE lower bound min(L * B_imitate(t), G * L * c / (L - c)), singleton-message obstruction, exact if-and-only-if pure-target attainment criterion Safe t /\\ trapped t <= threshold, off-path clean-certificate unraveling, and unconditional global attainment for [Nontrivial M]."
     - source: "Voskresenskii (doi:10.5281/zenodo.25601139, Chapter 7, Sections 7.3-7.4, strengthened to full randomized schedule-lottery minimax trace-audit game)"
       lean: "ActionSufficiency.minimax_trace_audit_game_characterization"
       module: "Solution"

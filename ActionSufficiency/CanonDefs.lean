@@ -174,14 +174,20 @@ structure DisclosureStrategy (β M : Type) where
   inspect : M → ℝ
   reject : M → ℝ
 
+structure DisclosureBeliefs (β : Type) where
+  good : ℝ
+  bad : β → ℝ
+
 namespace DisclosureGame
 
 variable {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
 
-def B_imitate (m : M) : ℝ := ∑ b, if g.CanSend b m then g.p b else 0
+def cap (b : β) (m : M) : ℝ := if g.CanSend b m then g.p b else 0
+def B_imitate (m : M) : ℝ := ∑ b, g.cap b m
 def goodPool (s : DisclosureStrategy β M) (m : M) : ℝ := g.G * s.good m
 def badPool (s : DisclosureStrategy β M) (m : M) : ℝ := ∑ b, g.p b * s.bad b m
-def poolMass (s : DisclosureStrategy β M) (m : M) : ℝ := g.goodPool s m + g.badPool s m
+def poolMass (s : DisclosureStrategy β M) (m : M) : ℝ :=
+  g.goodPool s m + g.badPool s m
 def acceptLoss (s : DisclosureStrategy β M) (m : M) : ℝ := g.L * g.badPool s m
 def inspectLoss (s : DisclosureStrategy β M) (m : M) : ℝ := g.c * g.poolMass s m
 def rejectLoss (s : DisclosureStrategy β M) (m : M) : ℝ := g.R * g.goodPool s m
@@ -189,12 +195,39 @@ def poolLoss (s : DisclosureStrategy β M) (m : M) : ℝ :=
   s.accept m * g.acceptLoss s m + s.inspect m * g.inspectLoss s m +
     s.reject m * g.rejectLoss s m
 def buyerLoss (s : DisclosureStrategy β M) : ℝ := ∑ m, g.poolLoss s m
-def goodPayoff (s : DisclosureStrategy β M) (m : M) : ℝ := g.v m * (s.accept m + s.inspect m)
+def goodPayoff (s : DisclosureStrategy β M) (m : M) : ℝ :=
+  g.v m * (s.accept m + s.inspect m)
 def badPayoff (s : DisclosureStrategy β M) (m : M) : ℝ := g.v m * s.accept m
 def threshold : ℝ := g.G * g.c / (g.L - g.c)
-def claimedMinimum (m : M) : ℝ := min (g.L * g.B_imitate m) (g.G * g.L * g.c / (g.L - g.c))
+def claimedMinimum (m : M) : ℝ :=
+  min (g.L * g.B_imitate m) (g.G * g.L * g.c / (g.L - g.c))
+def Safe (t : M) : Prop := ∀ m, g.B_imitate m = 0 → g.v m ≤ g.v t
+def forced (P : M → Prop) : ℝ :=
+  ∑ b, if ∀ m, g.CanSend b m → P m then g.p b else 0
+def trapped (t : M) : ℝ := g.forced (fun m => m = t)
+def supportBound (s : DisclosureStrategy β M) (k : ℝ) : ℝ :=
+  min (g.L * k)
+    (g.c * (g.G + max g.threshold (g.forced (fun m => 0 < s.good m))))
 
-structure DisclosurePBE (g : DisclosureGame β M) (s : DisclosureStrategy β M) : Prop where
+def Response (s : DisclosureStrategy β M) (m : M) (A I D : ℝ) : Prop :=
+  (0 < s.accept m → A ≤ I ∧ A ≤ D) ∧
+  (0 < s.inspect m → I ≤ A ∧ I ≤ D) ∧
+  (0 < s.reject m → D ≤ A ∧ D ≤ I)
+
+structure Valid (g : DisclosureGame β M) (s : DisclosureStrategy β M)
+    (m : M) (μ : DisclosureBeliefs β) : Prop where
+  good_nonneg : 0 ≤ μ.good
+  bad_nonneg : ∀ b, 0 ≤ μ.bad b
+  total : μ.good + ∑ b, μ.bad b = 1
+  support : ∀ b, 0 < μ.bad b → 0 < g.p b ∧ g.CanSend b m
+  bayes : 0 < g.poolMass s m →
+    μ.good * g.poolMass s m = g.goodPool s m ∧
+    ∀ b, μ.bad b * g.poolMass s m = g.p b * s.bad b m
+  optimal : Response s m (g.L * ∑ b, μ.bad b) g.c (g.R * μ.good)
+
+/-- Sequential rationality and verifiable posterior beliefs at every message (on- and off-path). -/
+structure DisclosurePBE (g : DisclosureGame β M) (s : DisclosureStrategy β M) :
+    Prop where
   good_nonneg : ∀ m, 0 ≤ s.good m
   good_total : ∑ m, s.good m = 1
   bad_nonneg : ∀ b m, 0 ≤ s.bad b m
@@ -207,31 +240,21 @@ structure DisclosurePBE (g : DisclosureGame β M) (s : DisclosureStrategy β M) 
   good_optimal : ∀ m, 0 < s.good m → ∀ j, g.goodPayoff s j ≤ g.goodPayoff s m
   bad_optimal : ∀ b m, 0 < s.bad b m → ∀ j, g.CanSend b j →
     g.badPayoff s j ≤ g.badPayoff s m
-  accept_optimal : ∀ m, 0 < g.poolMass s m → 0 < s.accept m →
-    g.acceptLoss s m ≤ g.inspectLoss s m ∧ g.acceptLoss s m ≤ g.rejectLoss s m
-  inspect_optimal : ∀ m, 0 < g.poolMass s m → 0 < s.inspect m →
-    g.inspectLoss s m ≤ g.acceptLoss s m ∧ g.inspectLoss s m ≤ g.rejectLoss s m
-  reject_optimal : ∀ m, 0 < g.poolMass s m → 0 < s.reject m →
-    g.rejectLoss s m ≤ g.acceptLoss s m ∧ g.rejectLoss s m ≤ g.inspectLoss s m
+  beliefs : ∃ μ : M → DisclosureBeliefs β, ∀ m, g.Valid s m (μ m)
 
-def weight [DecidableEq M] (t : M) [∀ b, Decidable (g.CanSend b t)] (q : ℝ) (b : β) : ℝ :=
-  if g.CanSend b t then q else 0
+def atomAt (t m : M) : ℝ := if t = m then 1 else 0
 
-def plan [DecidableEq M] (t : M) [∀ b, Decidable (g.CanSend b t)] (q a : ℝ) :
-    DisclosureStrategy β M where
-  good m := if m = t then 1 else 0
-  bad b m := (if m = t then g.weight t q b else 0) +
-    (if m = g.m0 then 1 - g.weight t q b else 0)
-  accept m := if m = t then a else 0
-  inspect m := if m = t then 1 - a else 0
-  reject m := if m = t then 0 else 1
+def bid (t m : M) : ℝ :=
+  if m = t then (if g.B_imitate t ≤ g.threshold then 1 else 0)
+  else if g.B_imitate m = 0 then 1 else 0
 
-def singletonInspection (β : Type) : DisclosureStrategy β Unit where
-  good := fun _ => 1
-  bad := fun _ _ => 1
-  accept := fun _ => 0
-  inspect := fun _ => 1
-  reject := fun _ => 0
+def plan (t : M) (y : β → M → ℝ) : DisclosureStrategy β M :=
+  ⟨atomAt t, y, g.bid t,
+    fun m => if m = t then 1 - g.bid t m else 0,
+    fun m => if m = t then 0 else 1 - g.bid t m⟩
+
+def singletonInspection (β : Type) : DisclosureStrategy β Unit :=
+  ⟨fun _ => 1, fun _ _ => 1, fun _ => 0, fun _ => 1, fun _ => 0⟩
 
 end DisclosureGame
 

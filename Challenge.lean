@@ -34,11 +34,16 @@ Economy, and Distributed Intelligence* (`doi:10.5281/zenodo.25601139`, Chapters 
    the exact randomized online rent-or-buy minimax competitive ratio
    `Rent.rate B a = (a + 1) / (a + 1 - ((B - 1)/B)^B)` over **all** survival schedules `Rent.Online s`
    (`Rent.rate 2 1 = 8 / 7 < 7 / 6 < 5 / 4`);
-3. **Full Signaling-Game `DisclosurePBE` Characterization of Paid-Inspection Verifiable Disclosure**:
-   proves directly from sequential rationality and Bayes consistency that **every** `DisclosurePBE`
-   incurs expected buyer loss `≥ min (L * B_imitate m_star) (G * L * c / (L - c))`, proves strict
-   singleton-message obstruction `claimedMinimum () < c = buyerLoss s` when `M = Unit`, and
-   constructs explicit `DisclosurePBE` equilibria attaining **both** regimes whenever `t ≠ g.m0`; and
+3. **Full Off-Path Sequentially Rational `DisclosurePBE` Characterization of Paid-Inspection Verifiable Disclosure**:
+   equips `DisclosurePBE` with explicit verifiable posterior beliefs `DisclosureBeliefs` and
+   sequentially rational buyer responses at **every** message `m : M` (including unused off-path
+   messages with `poolMass s m = 0`), proves universal buyer-loss minimality
+   `min (L * B_imitate t) (G * L * c / (L - c)) ≤ buyerLoss s`, proves strict singleton-message
+   obstruction `claimedMinimum () < c = buyerLoss s` on `M = Unit`, establishes the **exact
+   necessary and sufficient off-path sequential-rationality attainment criterion**
+   `(∃ s, g.DisclosurePBE s ∧ s.good t = 1 ∧ g.buyerLoss s = g.claimedMinimum t) ↔ g.Safe t ∧ g.trapped t ≤ g.threshold`
+   together with off-path clean-certificate unraveling (`B_imitate u = 0 ∧ v t < v u → accept u = 1 ∧ good t = 0`),
+   and proves unconditional global attainment at every `B_imitate`-minimizer whenever `[Nontrivial M]`; and
 4. **Game-Theoretic Minimax `N`-Step Trace-Audit Characterization (`Audit.Policy` vs. `Audit.Bad`)**:
    formalizes randomized integer-schedule audit lotteries `P : Audit.Policy n` against adversarial
    globally invalid transition traces `Audit.Bad F x` (`x_n ≠ foldTrace n F x_0`): proves
@@ -211,14 +216,20 @@ structure DisclosureStrategy (β M : Type) where
   inspect : M → ℝ
   reject : M → ℝ
 
+structure DisclosureBeliefs (β : Type) where
+  good : ℝ
+  bad : β → ℝ
+
 namespace DisclosureGame
 
 variable {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
 
-def B_imitate (m : M) : ℝ := ∑ b, if g.CanSend b m then g.p b else 0
+def cap (b : β) (m : M) : ℝ := if g.CanSend b m then g.p b else 0
+def B_imitate (m : M) : ℝ := ∑ b, g.cap b m
 def goodPool (s : DisclosureStrategy β M) (m : M) : ℝ := g.G * s.good m
 def badPool (s : DisclosureStrategy β M) (m : M) : ℝ := ∑ b, g.p b * s.bad b m
-def poolMass (s : DisclosureStrategy β M) (m : M) : ℝ := g.goodPool s m + g.badPool s m
+def poolMass (s : DisclosureStrategy β M) (m : M) : ℝ :=
+  g.goodPool s m + g.badPool s m
 def acceptLoss (s : DisclosureStrategy β M) (m : M) : ℝ := g.L * g.badPool s m
 def inspectLoss (s : DisclosureStrategy β M) (m : M) : ℝ := g.c * g.poolMass s m
 def rejectLoss (s : DisclosureStrategy β M) (m : M) : ℝ := g.R * g.goodPool s m
@@ -226,12 +237,39 @@ def poolLoss (s : DisclosureStrategy β M) (m : M) : ℝ :=
   s.accept m * g.acceptLoss s m + s.inspect m * g.inspectLoss s m +
     s.reject m * g.rejectLoss s m
 def buyerLoss (s : DisclosureStrategy β M) : ℝ := ∑ m, g.poolLoss s m
-def goodPayoff (s : DisclosureStrategy β M) (m : M) : ℝ := g.v m * (s.accept m + s.inspect m)
+def goodPayoff (s : DisclosureStrategy β M) (m : M) : ℝ :=
+  g.v m * (s.accept m + s.inspect m)
 def badPayoff (s : DisclosureStrategy β M) (m : M) : ℝ := g.v m * s.accept m
 def threshold : ℝ := g.G * g.c / (g.L - g.c)
-def claimedMinimum (m : M) : ℝ := min (g.L * g.B_imitate m) (g.G * g.L * g.c / (g.L - g.c))
+def claimedMinimum (m : M) : ℝ :=
+  min (g.L * g.B_imitate m) (g.G * g.L * g.c / (g.L - g.c))
+def Safe (t : M) : Prop := ∀ m, g.B_imitate m = 0 → g.v m ≤ g.v t
+def forced (P : M → Prop) : ℝ :=
+  ∑ b, if ∀ m, g.CanSend b m → P m then g.p b else 0
+def trapped (t : M) : ℝ := g.forced (fun m => m = t)
+def supportBound (s : DisclosureStrategy β M) (k : ℝ) : ℝ :=
+  min (g.L * k)
+    (g.c * (g.G + max g.threshold (g.forced (fun m => 0 < s.good m))))
 
-structure DisclosurePBE (g : DisclosureGame β M) (s : DisclosureStrategy β M) : Prop where
+def Response (s : DisclosureStrategy β M) (m : M) (A I D : ℝ) : Prop :=
+  (0 < s.accept m → A ≤ I ∧ A ≤ D) ∧
+  (0 < s.inspect m → I ≤ A ∧ I ≤ D) ∧
+  (0 < s.reject m → D ≤ A ∧ D ≤ I)
+
+structure Valid (g : DisclosureGame β M) (s : DisclosureStrategy β M)
+    (m : M) (μ : DisclosureBeliefs β) : Prop where
+  good_nonneg : 0 ≤ μ.good
+  bad_nonneg : ∀ b, 0 ≤ μ.bad b
+  total : μ.good + ∑ b, μ.bad b = 1
+  support : ∀ b, 0 < μ.bad b → 0 < g.p b ∧ g.CanSend b m
+  bayes : 0 < g.poolMass s m →
+    μ.good * g.poolMass s m = g.goodPool s m ∧
+    ∀ b, μ.bad b * g.poolMass s m = g.p b * s.bad b m
+  optimal : Response s m (g.L * ∑ b, μ.bad b) g.c (g.R * μ.good)
+
+/-- Sequential rationality and verifiable posterior beliefs at every message (on- and off-path). -/
+structure DisclosurePBE (g : DisclosureGame β M) (s : DisclosureStrategy β M) :
+    Prop where
   good_nonneg : ∀ m, 0 ≤ s.good m
   good_total : ∑ m, s.good m = 1
   bad_nonneg : ∀ b m, 0 ≤ s.bad b m
@@ -244,31 +282,21 @@ structure DisclosurePBE (g : DisclosureGame β M) (s : DisclosureStrategy β M) 
   good_optimal : ∀ m, 0 < s.good m → ∀ j, g.goodPayoff s j ≤ g.goodPayoff s m
   bad_optimal : ∀ b m, 0 < s.bad b m → ∀ j, g.CanSend b j →
     g.badPayoff s j ≤ g.badPayoff s m
-  accept_optimal : ∀ m, 0 < g.poolMass s m → 0 < s.accept m →
-    g.acceptLoss s m ≤ g.inspectLoss s m ∧ g.acceptLoss s m ≤ g.rejectLoss s m
-  inspect_optimal : ∀ m, 0 < g.poolMass s m → 0 < s.inspect m →
-    g.inspectLoss s m ≤ g.acceptLoss s m ∧ g.inspectLoss s m ≤ g.rejectLoss s m
-  reject_optimal : ∀ m, 0 < g.poolMass s m → 0 < s.reject m →
-    g.rejectLoss s m ≤ g.acceptLoss s m ∧ g.rejectLoss s m ≤ g.inspectLoss s m
+  beliefs : ∃ μ : M → DisclosureBeliefs β, ∀ m, g.Valid s m (μ m)
 
-def weight [DecidableEq M] (t : M) [∀ b, Decidable (g.CanSend b t)] (q : ℝ) (b : β) : ℝ :=
-  if g.CanSend b t then q else 0
+def atomAt (t m : M) : ℝ := if t = m then 1 else 0
 
-def plan [DecidableEq M] (t : M) [∀ b, Decidable (g.CanSend b t)] (q a : ℝ) :
-    DisclosureStrategy β M where
-  good m := if m = t then 1 else 0
-  bad b m := (if m = t then g.weight t q b else 0) +
-    (if m = g.m0 then 1 - g.weight t q b else 0)
-  accept m := if m = t then a else 0
-  inspect m := if m = t then 1 - a else 0
-  reject m := if m = t then 0 else 1
+def bid (t m : M) : ℝ :=
+  if m = t then (if g.B_imitate t ≤ g.threshold then 1 else 0)
+  else if g.B_imitate m = 0 then 1 else 0
 
-def singletonInspection (β : Type) : DisclosureStrategy β Unit where
-  good := fun _ => 1
-  bad := fun _ _ => 1
-  accept := fun _ => 0
-  inspect := fun _ => 1
-  reject := fun _ => 0
+def plan (t : M) (y : β → M → ℝ) : DisclosureStrategy β M :=
+  ⟨atomAt t, y, g.bid t,
+    fun m => if m = t then 1 - g.bid t m else 0,
+    fun m => if m = t then 0 else 1 - g.bid t m⟩
+
+def singletonInspection (β : Type) : DisclosureStrategy β Unit :=
+  ⟨fun _ => 1, fun _ _ => 1, fun _ => 0, fun _ => 1, fun _ => 0⟩
 
 end DisclosureGame
 
@@ -432,38 +460,47 @@ theorem checkpoint_materialization_and_shifted_rent_minimax
     Rent.rate 2 1 = 8 / 7 ∧ (8 / 7 : ℝ) < 7 / 6 ∧ (7 / 6 : ℝ) < 5 / 4 := by
   sorry
 
-/-- **Game-Level `DisclosurePBE` Characterization of Paid-Inspection Verifiable Disclosure**:
+/-- **Off-Path Sequentially Rational `DisclosurePBE` Characterization of Paid-Inspection Verifiable Disclosure**:
 (1) in every paid-inspection verifiable-certificate signaling game `g : DisclosureGame β M`
-(`[Fintype β] [Fintype M]`), for every minimizer `m_star` of `g.B_imitate` and **every**
-`g.DisclosurePBE s`, aggregate buyer loss satisfies
-`min (g.L * g.B_imitate m_star) (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s`;
-(2) on any singleton-message game `g₀ : DisclosureGame β Unit` with `g₀.c < g₀.L * (1 - g₀.G)`,
+(`[Fintype β] [Fintype M]`), across **every** `g.DisclosurePBE s` (requiring verifiable posterior
+beliefs `DisclosureBeliefs` and sequentially rational buyer responses at **every** message `m : M`,
+including unused off-path messages), aggregate buyer loss satisfies
+`min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s` for every `B_imitate`-minimizer `t`;
+(2) on any singleton-message game `g : DisclosureGame β Unit` with `g.c < g.L * (1 - g.G)`,
 `DisclosurePBE` exists (`singletonInspection β`), yet **every** `DisclosurePBE` forces pure
-inspection with `g₀.claimedMinimum () < g₀.c = g₀.buyerLoss s`; and
-(3) whenever `t ≠ g.m0`, explicit profiles `g.plan t 1 1` (`B_imitate t ≤ threshold`) and
-`g.plan t (threshold / B_imitate t) 0` (`threshold < B_imitate t`) form genuine `DisclosurePBE`
-equilibria attaining `min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))`. -/
+inspection with `g.claimedMinimum () < g.c = g.buyerLoss s`;
+(3) **Exact Pure-Target Attainment Dichotomy (`↔`)**: for any certificate `t : M`, a sequentially
+rational `DisclosurePBE` concentrating the good type on `t` (`s.good t = 1`) attains
+`g.buyerLoss s = g.claimedMinimum t` **if and only if** `g.Safe t` (`∀ m, g.B_imitate m = 0 → g.v m ≤ g.v t`,
+ruling out strictly higher-value clean off-path certificates) and `g.trapped t ≤ g.threshold`
+(which holds automatically with `g.trapped t = 0` whenever `t ≠ g.m0`);
+(4) **Off-Path Unraveling Obstruction**: whenever an imitation-free certificate `u` (`g.B_imitate u = 0`)
+strictly dominates `t` in value (`g.v t < g.v u`), off-path sequential rationality forces
+`s.accept u = 1` and eliminates `t` from the good type's support (`s.good t = 0`) in **every** `DisclosurePBE`; and
+(5) **Unconditional Global Attainment**: whenever `[Nontrivial M]`, **every** `B_imitate`-minimizer `t`
+is attained (`g.buyerLoss s = g.claimedMinimum t`) by an explicit sequentially rational `DisclosurePBE`. -/
 theorem verifiable_disclosure_imitation_pbe_characterization :
-    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M) (m_star : M),
-      (∀ m : M, g.B_imitate m_star ≤ g.B_imitate m) →
-      ∀ s : DisclosureStrategy β M, g.DisclosurePBE s →
-        min (g.L * g.B_imitate m_star) (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s) ∧
-    (∀ {β : Type} [Fintype β] (g₀ : DisclosureGame β Unit),
-      g₀.c < g₀.L * (1 - g₀.G) →
-      g₀.DisclosurePBE (DisclosureGame.singletonInspection β) ∧
-      (∀ s, g₀.DisclosurePBE s →
-        g₀.claimedMinimum () < g₀.c ∧ g₀.buyerLoss s = g₀.c)) ∧
-    (∀ {β M : Type} [Fintype β] [Fintype M] [DecidableEq M]
-      (g : DisclosureGame β M) (t : M) [∀ b, Decidable (g.CanSend b t)],
-      t ≠ g.m0 →
-      (g.B_imitate t ≤ g.threshold →
-        g.DisclosurePBE (g.plan t 1 1) ∧ g.buyerLoss (g.plan t 1 1) = g.L * g.B_imitate t) ∧
-      (g.threshold < g.B_imitate t →
-        let q := g.threshold / g.B_imitate t
-        0 < q ∧ q < 1 ∧ g.DisclosurePBE (g.plan t q 0) ∧
-          g.buyerLoss (g.plan t q 0) = g.G * g.L * g.c / (g.L - g.c)) ∧
-      ∃ s, g.DisclosurePBE s ∧
-        g.buyerLoss s = min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))) := by
+    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
+      (t : M), (∀ m, g.B_imitate t ≤ g.B_imitate m) →
+      ∀ s, g.DisclosurePBE s →
+        min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c)) ≤
+          g.buyerLoss s) ∧
+    (∀ {β : Type} [Fintype β] (g : DisclosureGame β Unit),
+      g.c < g.L * (1 - g.G) →
+      g.DisclosurePBE (DisclosureGame.singletonInspection β) ∧
+      ∀ s, g.DisclosurePBE s →
+        g.claimedMinimum () < g.c ∧ g.buyerLoss s = g.c) ∧
+    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M) (t : M),
+      (∃ s, g.DisclosurePBE s ∧ s.good t = 1 ∧
+        g.buyerLoss s = g.claimedMinimum t) ↔
+      g.Safe t ∧ g.trapped t ≤ g.threshold) ∧
+    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
+      (t u : M), g.B_imitate u = 0 → g.v t < g.v u →
+      ∀ s, g.DisclosurePBE s → s.accept u = 1 ∧ s.good t = 0) ∧
+    (∀ {β M : Type} [Fintype β] [Fintype M] [Nontrivial M]
+      (g : DisclosureGame β M) (t : M),
+      (∀ m, g.B_imitate t ≤ g.B_imitate m) →
+      ∃ s, g.DisclosurePBE s ∧ g.buyerLoss s = g.claimedMinimum t) := by
   sorry
 
 /-- **All-Reliability Repeated-Inspection Game-Theoretic Minimax `N`-Step Trace-Audit Characterization (`Audit.Policy` vs. `Audit.Bad`)**:

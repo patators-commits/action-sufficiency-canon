@@ -8,6 +8,9 @@ public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.Positivity
 public import Mathlib.Tactic.FieldSimp
 public import Mathlib.Tactic.Ring
+public import Mathlib.Tactic.Choose
+public import Mathlib.Tactic.ByContra
+public import Mathlib.Data.Fintype.BigOperators
 
 @[expose] public section
 
@@ -728,556 +731,905 @@ noncomputable section
 
 namespace DisclosureGame
 
-section Lower
-variable {β M : Type} [Fintype β] [Fintype M]
-variable (g : DisclosureGame β M)
+variable {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
 
-theorem imitate_bounds (m : M) :
-    0 ≤ g.B_imitate m ∧ g.B_imitate m ≤ 1 - g.G := by
+lemma Lpos : 0 < g.L := g.inspect_pos.trans g.inspect_lt_accept
+
+lemma Rpos : 0 < g.R := by
+  by_contra! h
+  exact (g.inspect_pos.trans g.inspect_lt_reject).not_ge
+    (mul_nonpos_of_nonpos_of_nonneg h g.good_pos.le)
+
+lemma Hpos : 0 < g.threshold :=
+  div_pos (mul_pos g.good_pos g.inspect_pos) (sub_pos.mpr g.inspect_lt_accept)
+
+lemma crossing : g.c * (g.G + g.threshold) = g.L * g.threshold := by
+  have h : g.threshold * (g.L - g.c) = g.G * g.c :=
+    div_mul_cancel₀ _ (sub_pos.mpr g.inspect_lt_accept).ne'
+  linarith
+
+lemma formula (t : M) :
+    g.claimedMinimum t = min (g.L * g.B_imitate t) (g.L * g.threshold) := by
+  unfold claimedMinimum threshold
+  congr 1
+  ring
+
+lemma cap_nonneg (b : β) (m : M) : 0 ≤ g.cap b m := by
+  unfold cap
+  split
+  · exact g.bad_nonneg b
+  · exact le_rfl
+
+lemma Bnonneg (m : M) : 0 ≤ g.B_imitate m :=
+  sum_nonneg fun b _ => g.cap_nonneg b m
+
+lemma possible {b : β} {m : M} (hp : 0 < g.p b) (hc : g.CanSend b m) :
+    0 < g.B_imitate m := by
+  have h : g.cap b m ≤ g.B_imitate m :=
+    single_le_sum (fun i _ => g.cap_nonneg i m) (mem_univ b)
+  exact lt_of_lt_of_le (by simpa only [cap, if_pos hc] using hp) h
+
+lemma Bbound (m : M) : g.B_imitate m ≤ 1 - g.G := by
+  have h : g.B_imitate m ≤ ∑ b, g.p b := by
+    apply sum_le_sum
+    intro b _
+    unfold cap
+    split
+    · exact le_rfl
+    · exact g.bad_nonneg b
+  exact h.trans (le_of_eq (by linarith only [g.mass]))
+
+lemma trap_bounds (t : M) : 0 ≤ g.trapped t ∧ g.trapped t ≤ g.B_imitate t := by
+  unfold trapped forced B_imitate
   constructor
   · apply sum_nonneg
     intro b _
     split
     · exact g.bad_nonneg b
     · exact le_rfl
-  · have h : g.B_imitate m ≤ ∑ b, g.p b := by
+  · apply sum_le_sum
+    intro b _
+    by_cases h : ∀ m, g.CanSend b m → m = t
+    · have e := h _ (g.silence b)
+      have hc : g.CanSend b t := e ▸ g.silence b
+      unfold cap
+      exact le_of_eq (Eq.trans (if_pos h) (Eq.symm (if_pos hc)))
+    · simp only [if_neg h]
+      exact g.cap_nonneg b t
+
+lemma trap_zero {t : M} (ht : t ≠ g.m0) : g.trapped t = 0 := by
+  unfold trapped forced
+  apply sum_eq_zero
+  intro b _
+  have n : ¬∀ m, g.CanSend b m → m = t :=
+    fun h => ht (h _ (g.silence b)).symm
+  exact if_neg n
+
+lemma scale {s : DisclosureStrategy β M} {m : M} {A I D d : ℝ} (hd : 0 < d) :
+    Response s m (A * d) (I * d) (D * d) ↔ Response s m A I D := by
+  have e (x y : ℝ) : x * d ≤ y * d ↔ x ≤ y :=
+    ⟨fun h => le_of_not_gt fun k => (mul_lt_mul_of_pos_right k hd).not_ge h,
+      fun h => mul_le_mul_of_nonneg_right h hd.le⟩
+  simp only [Response, e]
+
+variable {g} {s : DisclosureStrategy β M}
+
+lemma priced (h : g.DisclosurePBE s) (m : M) :
+    0 ≤ g.poolLoss s m ∧ g.poolLoss s m ≤ g.inspectLoss s m ∧
+    (0 < s.accept m → g.poolLoss s m = g.acceptLoss s m) ∧
+    (0 < s.inspect m → g.poolLoss s m = g.inspectLoss s m ∧
+      g.inspectLoss s m ≤ g.acceptLoss s m) ∧
+    (0 < s.reject m → g.poolLoss s m = g.rejectLoss s m) := by
+  have x := mul_nonneg g.good_pos.le (h.good_nonneg m)
+  have y : 0 ≤ g.badPool s m :=
+    sum_nonneg fun b _ => mul_nonneg (g.bad_nonneg b) (h.bad_nonneg b m)
+  have nn : 0 ≤ g.poolMass s m := add_nonneg x y
+  have o : Response s m (g.acceptLoss s m) (g.inspectLoss s m)
+      (g.rejectLoss s m) := by
+    by_cases hd : 0 < g.poolMass s m
+    · obtain ⟨μ, hv⟩ := h.beliefs
+      obtain ⟨hg, hb⟩ := (hv m).bayes hd
+      have eb : (∑ b, (μ m).bad b) * g.poolMass s m = g.badPool s m := by
+        rw [sum_mul]
+        exact sum_congr rfl fun b _ => hb b
+      have r := (scale (s := s) (m := m)
+        (A := g.L * ∑ b, (μ m).bad b) (I := g.c)
+        (D := g.R * (μ m).good) hd).mpr (hv m).optimal
+      rw [mul_assoc, eb, mul_assoc g.R, hg] at r
+      exact r
+    · have e := le_antisymm (not_lt.mp hd) nn
+      change 0 ≤ g.goodPool s m at x
+      have ez : g.goodPool s m + g.badPool s m = 0 := e
+      have ex : g.goodPool s m = 0 :=
+        le_antisymm ((le_add_of_nonneg_right y).trans ez.le) x
+      have ey : g.badPool s m = 0 :=
+        le_antisymm ((le_add_of_nonneg_left x).trans ez.le) y
+      simp [Response, acceptLoss, inspectLoss, rejectLoss, ex, ey, e]
+  let k := min (g.acceptLoss s m) (min (g.inspectLoss s m) (g.rejectLoss s m))
+  have ea (u : 0 < s.accept m) : g.acceptLoss s m = k :=
+    (min_eq_left (le_min (o.1 u).1 (o.1 u).2)).symm
+  have ei (u : 0 < s.inspect m) : g.inspectLoss s m = k := by
+    unfold k
+    rw [min_eq_left (o.2.1 u).2, min_eq_right (o.2.1 u).1]
+  have er (u : 0 < s.reject m) : g.rejectLoss s m = k := by
+    unfold k
+    rw [min_eq_right (o.2.2 u).2, min_eq_right (o.2.2 u).1]
+  have w (a b : ℝ) (ha : 0 ≤ a) (f : 0 < a → b = k) : a * b = a * k := by
+    rcases ha.eq_or_lt with e | e
+    · rw [← e, zero_mul, zero_mul]
+    · rw [f e]
+  have ek : g.poolLoss s m = k := by
+    unfold poolLoss
+    rw [w _ _ (h.accept_nonneg m) ea, w _ _ (h.inspect_nonneg m) ei,
+      w _ _ (h.reject_nonneg m) er, ← add_mul, ← add_mul, h.buyer_total, one_mul]
+  rw [ek]
+  exact ⟨le_min (mul_nonneg g.Lpos.le y)
+    (le_min (mul_nonneg g.inspect_pos.le nn) (mul_nonneg g.Rpos.le x)),
+    (min_le_right _ _).trans (min_le_left _ _),
+    fun u => (ea u).symm, fun u => ⟨(ei u).symm, (o.2.1 u).1⟩,
+    fun u => (er u).symm⟩
+
+lemma clean_accept (h : g.DisclosurePBE s) {m : M} (hm : g.B_imitate m = 0) :
+    s.accept m = 1 ∧ s.inspect m = 0 ∧ s.reject m = 0 := by
+  obtain ⟨μ, hv⟩ := h.beliefs
+  have z (b : β) : (μ m).bad b = 0 := by
+    apply le_antisymm _ ((hv m).bad_nonneg b)
+    apply le_of_not_gt
+    intro hb
+    obtain ⟨hp, hc⟩ := (hv m).support b hb
+    exact (g.possible hp hc).ne' hm
+  have eg := (hv m).total
+  simp [z] at eg
+  have o := (hv m).optimal
+  simp only [z, sum_const_zero, mul_zero, eg, mul_one, Response] at o
+  have i : s.inspect m = 0 :=
+    le_antisymm (le_of_not_gt fun u => g.inspect_pos.not_ge (o.2.1 u).1)
+      (h.inspect_nonneg m)
+  have r : s.reject m = 0 :=
+    le_antisymm (le_of_not_gt fun u => g.Rpos.not_ge (o.2.2 u).1)
+      (h.reject_nonneg m)
+  have a := h.buyer_total m
+  rw [i, r, add_zero, add_zero] at a
+  exact ⟨a, i, r⟩
+
+lemma safe_of_support (h : g.DisclosurePBE s) {t : M} (ht : 0 < s.good t) :
+    g.Safe t := by
+  intro m hm
+  obtain ⟨a, i, _⟩ := clean_accept h hm
+  have e := h.good_optimal t ht m
+  unfold goodPayoff at e
+  rw [a, i, add_zero, mul_one] at e
+  have u : s.accept t + s.inspect t ≤ 1 :=
+    (le_add_of_nonneg_right (h.reject_nonneg t)).trans (h.buyer_total t).le
+  exact e.trans (mul_le_of_le_one_right (g.value_pos t).le u)
+
+lemma capture (h : g.DisclosurePBE s) (P : M → Prop) (Q : β → Prop)
+    (hc : ∀ b, Q b → ∀ m, 0 < s.bad b m → P m) :
+    (∑ b, if Q b then g.p b else 0) ≤
+      ∑ m ∈ univ.filter P, g.badPool s m := by
+  unfold badPool
+  rw [sum_comm]
+  apply sum_le_sum
+  intro b _
+  rw [← mul_sum]
+  by_cases q : Q b
+  · have e : ∑ m ∈ univ.filter P, s.bad b m = 1 := by
+      rw [sum_filter, ← h.bad_total b]
+      apply sum_congr rfl
+      intro m _
+      by_cases p : P m
+      · simp [p]
+      · have z : s.bad b m = 0 :=
+          le_antisymm (le_of_not_gt fun u => p (hc b q m u))
+            (h.bad_nonneg b m)
+        simp only [if_neg p, z]
+    simp [q, e]
+  · rw [if_neg q]
+    exact mul_nonneg (g.bad_nonneg b) (sum_nonneg fun m _ => h.bad_nonneg b m)
+
+/-- The support-sensitive lower bound, including trapped bad types. -/
+theorem support_lower (h : g.DisclosurePBE s) (k : ℝ)
+    (hk : ∀ m, 0 < s.good m → k ≤ g.B_imitate m) :
+    g.supportBound s k ≤ g.buyerLoss s := by
+  have sub (T : Finset M) : ∑ m ∈ T, g.poolLoss s m ≤ g.buyerLoss s :=
+    sum_le_sum_of_subset_of_nonneg (subset_univ T) fun m _ _ => (priced h m).1
+  by_cases ha : ∃ t, 0 < s.good t ∧ 0 < s.accept t
+  · obtain ⟨t, ht, at'⟩ := ha
+    let P := fun m => 0 < s.accept m
+    have e := capture h P (fun b => g.CanSend b t) (by
+      intro b hb m hm
+      have u := h.bad_optimal b m hm t hb
+      have v := (mul_pos (g.value_pos t) at').trans_le u
+      exact pos_of_mul_pos_right v (g.value_pos m).le)
+    unfold supportBound
+    refine (min_le_left _ _).trans
+      ((mul_le_mul_of_nonneg_left ((hk t ht).trans e) g.Lpos.le).trans ?_)
+    rw [mul_sum]
+    refine le_trans ?_ (sub (univ.filter P))
+    apply sum_le_sum
+    intro m hm
+    exact ((priced h m).2.2.1 (mem_filter.mp hm).2).symm.le
+  have pos : ∃ j, 0 < s.accept j + s.inspect j := by
+    by_contra! hn
+    have e : ∀ m, g.rejectLoss s m ≤ g.inspectLoss s m := by
+      intro m
+      have r : 0 < s.reject m := by
+        linarith only [h.buyer_total m, hn m]
+      rw [← (priced h m).2.2.2.2 r]
+      exact (priced h m).2.1
+    have f := sum_le_sum (s := univ) (fun m _ => e m)
+    have u : ∑ m, g.goodPool s m = g.G := by
+      unfold goodPool
+      rw [← mul_sum, h.good_total, mul_one]
+    have v : ∑ m, g.badPool s m = ∑ b, g.p b := by
+      unfold badPool
+      rw [sum_comm]
+      apply sum_congr rfl
+      intro b _
+      rw [← mul_sum, h.bad_total, mul_one]
+    unfold rejectLoss inspectLoss poolMass at f
+    rw [← mul_sum, ← mul_sum, sum_add_distrib, u, v, g.mass, mul_one] at f
+    exact g.inspect_lt_reject.not_ge f
+  obtain ⟨j, hj⟩ := pos
+  let P := fun m => 0 < s.good m
+  let T := univ.filter P
+  have hi (m : M) (hm : m ∈ T) : 0 < s.inspect m := by
+    have u : 0 < s.good m := (mem_filter.mp hm).2
+    have v := (mul_pos (g.value_pos j) hj).trans_le (h.good_optimal m u j)
+    have w := pos_of_mul_pos_right v (g.value_pos m).le
+    have a : s.accept m ≤ 0 := le_of_not_gt fun z => ha ⟨m, u, z⟩
+    change 0 < s.accept m + s.inspect m at w
+    exact lt_of_not_ge fun n => w.not_ge (add_nonpos a n)
+  have good : ∑ m ∈ T, g.goodPool s m = g.G := by
+    have hT : ∑ m ∈ T, s.good m = 1 := by
+      unfold T
+      rw [sum_filter, ← h.good_total]
+      apply sum_congr rfl
+      intro m _
+      by_cases p : P m
+      · exact if_pos p
+      · exact Eq.trans (if_neg p)
+          (Eq.symm (le_antisymm (not_lt.mp p) (h.good_nonneg m)))
+    unfold goodPool
+    rw [← mul_sum, hT, mul_one]
+  let z := ∑ m ∈ T, g.badPool s m
+  have cost : ∑ m ∈ T, g.inspectLoss s m = g.c * (g.G + z) := by
+    unfold inspectLoss poolMass
+    rw [← mul_sum, sum_add_distrib, good]
+  have ge : g.threshold ≤ z := by
+    have e := sum_le_sum (s := T)
+      (fun m hm => ((priced h m).2.2.2.1 (hi m hm)).2)
+    rw [cost] at e
+    unfold acceptLoss at e
+    rw [← mul_sum] at e
+    change g.c * (g.G + z) ≤ g.L * z at e
+    unfold threshold
+    apply (div_le_iff₀ (sub_pos.mpr g.inspect_lt_accept)).mpr
+    linarith only [e]
+  have ff : g.forced P ≤ z := by
+    have c := capture h P (fun b => ∀ m, g.CanSend b m → P m)
+      (fun b hb m hm => hb m (h.verifiable b m hm))
+    refine le_trans ?_ (le_trans c ?_)
+    · unfold forced
+      apply sum_le_sum
+      intro b _
+      by_cases hb : ∀ m, g.CanSend b m → P m
+      · exact le_of_eq (Eq.trans (if_pos hb) (Eq.symm (if_pos hb)))
+      · exact le_of_eq (Eq.trans (if_neg hb) (Eq.symm (if_neg hb)))
+    · refine le_of_eq (sum_congr ?_ fun _ _ => rfl)
+      unfold T
+      ext m
+      exact Iff.trans mem_filter (Iff.symm mem_filter)
+  have ec : ∑ m ∈ T, g.poolLoss s m = g.c * (g.G + z) := by
+    rw [← cost]
+    exact sum_congr rfl fun m hm => ((priced h m).2.2.2.1 (hi m hm)).1
+  unfold supportBound
+  refine (min_le_right _ _).trans ?_
+  refine (mul_le_mul_of_nonneg_left
+    (add_le_add (le_refl g.G) (max_le ge ff)) g.inspect_pos.le).trans ?_
+  rw [← ec]
+  exact sub T
+
+theorem lower (h : g.DisclosurePBE s) (t : M)
+    (ht : ∀ m, g.B_imitate t ≤ g.B_imitate m) :
+    g.claimedMinimum t ≤ g.buyerLoss s := by
+  rw [g.formula]
+  refine le_trans ?_ (support_lower h (g.B_imitate t) (fun m _ => ht m))
+  unfold supportBound
+  apply min_le_min le_rfl
+  rw [← g.crossing]
+  exact mul_le_mul_of_nonneg_left
+    (add_le_add (le_refl g.G) (le_max_left _ _)) g.inspect_pos.le
+
+variable (g)
+
+lemma normalize (s : DisclosureStrategy β M) (m : M)
+    (x : ℝ) (y : β → ℝ) (hx : 0 ≤ x) (hy : ∀ b, 0 ≤ y b)
+    (hd : 0 < x + ∑ b, y b)
+    (hs : ∀ b, 0 < y b → 0 < g.p b ∧ g.CanSend b m)
+    (hb : 0 < g.poolMass s m →
+      x = g.goodPool s m ∧ ∀ b, y b = g.p b * s.bad b m)
+    (ho : Response s m (g.L * ∑ b, y b) (g.c * (x + ∑ b, y b)) (g.R * x)) :
+    ∃ μ : DisclosureBeliefs β, g.Valid s m μ := by
+  let d := x + ∑ b, y b
+  change 0 < d at hd
+  have sdiv : (∑ b, y b) / d = ∑ b, y b / d := by
+    rw [div_eq_mul_inv, sum_mul]
+    exact sum_congr rfl fun b _ => by rw [div_eq_mul_inv]
+  refine ⟨⟨x / d, fun b => y b / d⟩, div_nonneg hx hd.le,
+    fun b => div_nonneg (hy b) hd.le, ?_, ?_, ?_, ?_⟩
+  · change x / d + ∑ b, y b / d = 1
+    rw [← sdiv, ← add_div]
+    exact div_self hd.ne'
+  · intro b h
+    change 0 < y b / d at h
+    apply hs b
+    have u := (lt_div_iff₀ hd).mp h
+    rwa [zero_mul] at u
+  · intro h
+    obtain ⟨ex, ey⟩ := hb h
+    have ed : g.poolMass s m = d := by
+      unfold poolMass badPool d
+      rw [ex]
+      exact congrArg (g.goodPool s m + ·) (sum_congr rfl fun b _ => (ey b).symm)
+    change x / d * g.poolMass s m = _ ∧ ∀ b, y b / d * g.poolMass s m = _
+    rw [ed, div_mul_cancel₀ _ hd.ne']
+    exact ⟨ex, fun b => (div_mul_cancel₀ _ hd.ne').trans (ey b)⟩
+  · change Response s m (g.L * ∑ b, y b / d) g.c (g.R * (x / d))
+    apply (scale (s := s) (m := m)
+      (A := g.L * ∑ b, y b / d) (I := g.c)
+      (D := g.R * (x / d)) hd).mp
+    rw [← sdiv, mul_assoc, div_mul_cancel₀ _ hd.ne',
+      mul_assoc g.R, div_mul_cancel₀ _ hd.ne']
+    exact ho
+
+lemma rows (t : M) (q : ℝ) (hq : 0 ≤ q) (hq' : q ≤ 1)
+    (ha : g.B_imitate t ≤ g.threshold → q = 1) :
+    ∃ y : β → M → ℝ,
+      (∀ b m, 0 ≤ y b m) ∧ (∀ b, ∑ m, y b m = 1) ∧
+      (∀ b m, 0 < y b m → g.CanSend b m) ∧
+      (∀ b m, 0 < y b m → ∀ j, g.CanSend b j →
+        g.v j * g.bid t j ≤ g.v m * g.bid t m) ∧
+      (∑ b, g.p b * y b t) = (1 - q) * g.trapped t + q * g.B_imitate t := by
+  have one (b : β) : ∃ f : M → ℝ,
+      (∀ m, 0 ≤ f m) ∧ (∑ m, f m = 1) ∧
+      (∀ m, 0 < f m → g.CanSend b m) ∧
+      (∀ m, 0 < f m → ∀ j, g.CanSend b j →
+        g.v j * g.bid t j ≤ g.v m * g.bid t m) ∧
+      g.p b * f t =
+        (1 - q) * (if ∀ m, g.CanSend b m → m = t then g.p b else 0) +
+          q * g.cap b t := by
+    have an (j m : M) : 0 ≤ atomAt j m := by
+      unfold atomAt
+      split <;> norm_num
+    by_cases hp : g.p b = 0
+    · let T := univ.filter (g.CanSend b)
+      have ne : T.Nonempty := ⟨g.m0, mem_filter.mpr ⟨mem_univ _, g.silence b⟩⟩
+      obtain ⟨j, hj, hj'⟩ := exists_max_image T (fun m => g.v m * g.bid t m) ne
+      refine ⟨atomAt j, an j, by simp [atomAt], ?_, ?_, ?_⟩
+      · intro m hm
+        have e : j = m := by
+          by_contra h
+          simp [atomAt, h] at hm
+        exact e ▸ (mem_filter.mp hj).2
+      · intro m hm u hu
+        have e : j = m := by
+          by_contra h
+          simp [atomAt, h] at hm
+        rw [← e]
+        exact hj' u (mem_filter.mpr ⟨mem_univ _, hu⟩)
+      · simp [hp, cap]
+    have pb := lt_of_le_of_ne (g.bad_nonneg b) (Ne.symm hp)
+    obtain ⟨j, hj, ej⟩ :
+        ∃ j, g.CanSend b j ∧ (j = t ↔ ∀ m, g.CanSend b m → m = t) := by
+      by_cases e : ∀ m, g.CanSend b m → m = t
+      · exact ⟨g.m0, g.silence b, iff_of_true (e _ (g.silence b)) e⟩
+      · have f : ∃ j, g.CanSend b j ∧ j ≠ t := by
+          by_contra! hn
+          exact e hn
+        obtain ⟨j, hj, ne⟩ := f
+        exact ⟨j, hj, iff_of_false ne e⟩
+    let k := if g.CanSend b t then t else j
+    have hk : g.CanSend b k := by
+      unfold k
+      split
+      · assumption
+      · exact hj
+    have ek : k = t ↔ g.CanSend b t :=
+      ⟨fun e => e ▸ hk, fun h => by simp [k, h]⟩
+    let f := fun m => (1 - q) * atomAt j m + q * atomAt k m
+    refine ⟨f, fun m => add_nonneg (mul_nonneg (sub_nonneg.mpr hq') (an j m))
+      (mul_nonneg hq (an k m)), ?_, ?_, ?_, ?_⟩
+    · unfold f
+      rw [sum_add_distrib, ← mul_sum, ← mul_sum]
+      have aj : ∑ m, atomAt j m = 1 := by simp [atomAt]
+      have ak : ∑ m, atomAt k m = 1 := by simp [atomAt]
+      rw [aj, ak, mul_one, mul_one, sub_add_cancel]
+    · intro m hm
+      by_contra hc
+      have a : j ≠ m := fun e => hc (e ▸ hj)
+      have d : k ≠ m := fun e => hc (e ▸ hk)
+      simp [f, atomAt, a, d] at hm
+    · intro m hm u hu
+      by_cases e : u = t ∧ g.B_imitate t ≤ g.threshold
+      · obtain ⟨eu, e⟩ := e
+        subst u
+        have kt : k = t := ek.mpr hu
+        have em : m = t := by
+          by_contra ne
+          simp [f, ha e, atomAt, kt, Ne.symm ne] at hm
+        rw [em]
+      · have az : g.bid t u = 0 := by
+          by_cases et : u = t
+          · have n : ¬g.B_imitate t ≤ g.threshold := fun l => e ⟨et, l⟩
+            simp [bid, et, n]
+          · simp [bid, et, (g.possible pb hu).ne']
+        rw [az, mul_zero]
+        apply mul_nonneg (g.value_pos m).le
+        unfold bid
+        split <;> split <;> norm_num
+    · have aj : g.p b * atomAt j t =
+          (if ∀ m, g.CanSend b m → m = t then g.p b else 0) := by
+        by_cases a : j = t
+        · rw [if_pos (ej.mp a)]
+          simp [atomAt, a]
+        · have n := mt ej.mpr a
+          rw [if_neg n]
+          simp [atomAt, a]
+      have ak : g.p b * atomAt k t = g.cap b t := by
+        unfold cap
+        by_cases a : k = t
+        · rw [if_pos (ek.mp a)]
+          simp [atomAt, a]
+        · have n := mt ek.mpr a
+          rw [if_neg n]
+          simp [atomAt, a]
+      unfold f
+      rw [← aj, ← ak]
+      ring
+  choose y hn ht hv ho he using one
+  refine ⟨y, hn, ht, hv, ho, ?_⟩
+  unfold trapped forced B_imitate
+  rw [mul_sum, mul_sum, ← sum_add_distrib]
+  exact sum_congr rfl (fun b _ => he b)
+
+/-- Every feasible target mass above the inspection cutoff is implementable. -/
+theorem realize (t : M) (safe : g.Safe t) (z : ℝ)
+    (hf : g.trapped t ≤ z) (hb : z ≤ g.B_imitate t)
+    (hz : z = g.B_imitate t ∨ g.threshold ≤ z) :
+    ∃ s, g.DisclosurePBE s ∧ s.good t = 1 ∧ g.badPool s t = z ∧
+      s.accept t = (if g.B_imitate t ≤ g.threshold then 1 else 0) ∧
+      s.inspect t = (if g.B_imitate t ≤ g.threshold then 0 else 1) ∧
+      g.buyerLoss s = min (g.L * z) (g.c * (g.G + z)) := by
+  have za (h : g.B_imitate t ≤ g.threshold) : z = g.B_imitate t := by
+    rcases hz with e | e
+    · exact e
+    · exact le_antisymm hb (h.trans e)
+  obtain ⟨q, q0, q1, qa, qe⟩ : ∃ q : ℝ, 0 ≤ q ∧ q ≤ 1 ∧
+      (g.B_imitate t ≤ g.threshold → q = 1) ∧
+      (1 - q) * g.trapped t + q * g.B_imitate t = z := by
+    by_cases e : z = g.B_imitate t
+    · exact ⟨1, zero_le_one, le_rfl, fun _ => rfl, by simp [e]⟩
+    have d : 0 < g.B_imitate t - g.trapped t :=
+      sub_pos.mpr (hf.trans_lt (lt_of_le_of_ne hb e))
+    refine ⟨(z - g.trapped t) / (g.B_imitate t - g.trapped t),
+      div_nonneg (sub_nonneg.mpr hf) d.le,
+      (div_le_iff₀ d).mpr (by
+        rw [one_mul]
+        exact sub_le_sub hb le_rfl),
+      fun h => (e (za h)).elim, ?_⟩
+    have eq := div_mul_cancel₀ (z - g.trapped t) d.ne'
+    linarith only [eq]
+  obtain ⟨y, yn, yt, yv, yo, ye⟩ := g.rows t q q0 q1 qa
+  let s := g.plan t y
+  have ez : g.badPool s t = z := ye.trans qe
+  have gn (m : M) : 0 ≤ s.good m := by
+    change 0 ≤ atomAt t m
+    unfold atomAt
+    split <;> norm_num
+  have bn (m : M) : 0 ≤ g.badPool s m :=
+    sum_nonneg fun b _ => mul_nonneg (g.bad_nonneg b) (yn b m)
+  have zero (m : M) (em : g.B_imitate m = 0) : g.badPool s m = 0 := by
+    apply sum_eq_zero
+    intro b _
+    by_cases e : g.p b = 0
+    · simp [e]
+    have hp := lt_of_le_of_ne (g.bad_nonneg b) (Ne.symm e)
+    have ey : y b m = 0 := le_antisymm (le_of_not_gt fun u =>
+      (g.possible hp (yv b m u)).ne' em) (yn b m)
+    change g.p b * y b m = 0
+    rw [ey, mul_zero]
+  have eb (m : M) : 0 ≤ g.bid t m ∧ g.bid t m ≤ 1 := by
+    unfold bid
+    split <;> split <;> norm_num
+  have gt : g.goodPool s t = g.G := by simp [s, plan, goodPool, atomAt]
+  have mt : g.poolMass s t = g.G + z := by rw [poolMass, gt, ez]
+  have cz : g.c * (g.G + z) ≤ g.R * g.G := by
+    have u := hb.trans (g.Bbound t)
+    exact (mul_le_of_le_one_right g.inspect_pos.le
+      (show g.G + z ≤ 1 by linarith only [u])).trans g.inspect_lt_reject.le
+  have low (a : g.B_imitate t ≤ g.threshold) : g.L * z ≤ g.c * (g.G + z) := by
+    have u := (le_div_iff₀ (sub_pos.mpr g.inspect_lt_accept)).mp (hb.trans a)
+    linarith only [u]
+  have high (a : ¬g.B_imitate t ≤ g.threshold) :
+      g.c * (g.G + z) ≤ g.L * z := by
+    have u : g.threshold ≤ z := by
+      rcases hz with e | e
+      · rw [e]
+        exact (lt_of_not_ge a).le
+      · exact e
+    have w := (div_le_iff₀ (sub_pos.mpr g.inspect_lt_accept)).mp u
+    linarith only [w]
+  have localOpt (m : M) (hd : 0 < g.poolMass s m) :
+      Response s m (g.acceptLoss s m) (g.inspectLoss s m) (g.rejectLoss s m) := by
+    by_cases e : m = t
+    · subst m
+      unfold acceptLoss inspectLoss rejectLoss
+      rw [ez, mt, gt]
+      by_cases a : g.B_imitate t ≤ g.threshold
+      · simp [Response, s, plan, bid, a, low a, (low a).trans cz]
+      · simp [Response, s, plan, bid, a, high a, cz]
+    · have ex : g.goodPool s m = 0 := by
+        simp [s, plan, goodPool, atomAt, Ne.symm e]
+      have n : g.B_imitate m ≠ 0 := by
+        intro u
+        rw [poolMass, ex, zero m u, add_zero] at hd
+        exact lt_irrefl _ hd
+      have a : s.accept m = 0 := by simp [s, plan, bid, e, n]
+      have i : s.inspect m = 0 := by simp [s, plan, e]
+      have r : g.rejectLoss s m = 0 := by rw [rejectLoss, ex, mul_zero]
+      unfold Response
+      rw [a, i, r]
+      refine ⟨fun u => (lt_irrefl _ u).elim,
+        fun u => (lt_irrefl _ u).elim, fun _ => ?_⟩
+      exact ⟨mul_nonneg g.Lpos.le (bn m), mul_nonneg g.inspect_pos.le hd.le⟩
+  have bel (m : M) : ∃ μ, g.Valid s m μ := by
+    by_cases hd : 0 < g.poolMass s m
+    · refine g.normalize s m (g.goodPool s m) (fun b => g.p b * y b m)
+        (mul_nonneg g.good_pos.le (gn m))
+        (fun b => mul_nonneg (g.bad_nonneg b) (yn b m)) hd ?_
+        (fun _ => ⟨rfl, fun _ => rfl⟩) (localOpt m hd)
+      intro b u
+      exact ⟨pos_of_mul_pos_left u (yn b m),
+        yv b m (pos_of_mul_pos_right u (g.bad_nonneg b))⟩
+    have e : m ≠ t := by
+      intro h
+      subst m
+      apply hd
+      rw [poolMass, gt]
+      exact add_pos_of_pos_of_nonneg g.good_pos (bn t)
+    by_cases u : g.B_imitate m = 0
+    · refine g.normalize s m 1 (fun _ => 0) zero_le_one
+        (fun _ => le_rfl) (by simp) (fun _ h => (lt_irrefl _ h).elim)
+        (fun h => (hd h).elim) ?_
+      simp [Response, s, plan, bid, e, u, g.inspect_pos.le, g.Rpos.le]
+    · have bp := lt_of_le_of_ne (g.Bnonneg m) (Ne.symm u)
+      refine g.normalize s m 0 (fun b => g.cap b m) le_rfl
+        (fun b => g.cap_nonneg b m) (by simpa [B_imitate] using bp)
+        ?_ (fun h => (hd h).elim) ?_
+      · intro b h
+        by_cases c : g.CanSend b m
+        · exact ⟨by simpa [cap, c] using h, c⟩
+        · simp [cap, c] at h
+      · have a := mul_nonneg g.Lpos.le bp.le
+        have i := mul_nonneg g.inspect_pos.le bp.le
+        change Response s m (g.L * g.B_imitate m)
+          (g.c * (0 + g.B_imitate m)) (g.R * 0)
+        simp [Response, s, plan, bid, e, u, a, i]
+  choose μ hμ using bel
+  have pbe : g.DisclosurePBE s := by
+    refine ⟨gn, by simp [s, plan, atomAt], yn, yt, yv,
+      fun m => (eb m).1, ?_, ?_, ?_, ?_, yo, ⟨μ, hμ⟩⟩
+    · intro m
+      change 0 ≤ if m = t then 1 - g.bid t m else 0
+      split
+      · exact sub_nonneg.mpr (eb m).2
+      · exact le_rfl
+    · intro m
+      change 0 ≤ if m = t then 0 else 1 - g.bid t m
+      split
+      · exact le_rfl
+      · exact sub_nonneg.mpr (eb m).2
+    · intro m
+      by_cases e : m = t <;>
+        simp only [s, plan, e, ite_true, ite_false, add_zero] <;> ring
+    · intro m hm j
+      have r : t = m := by
+        by_contra n
+        simp [s, plan, atomAt, n] at hm
+      subst m
+      have payoff : g.goodPayoff s t = g.v t := by
+        simp only [goodPayoff, s, plan, ite_true]
+        ring
+      rw [payoff]
+      by_cases e : j = t
+      · rw [e, payoff]
+      · by_cases a : g.B_imitate j = 0
+        · simpa [goodPayoff, s, plan, bid, e, a] using safe j a
+        · simpa [goodPayoff, s, plan, bid, e, a] using (g.value_pos t).le
+  refine ⟨s, pbe, by simp [s, plan, atomAt], ez,
+    by simp [s, plan, bid], ?_, ?_⟩
+  · by_cases a : g.B_imitate t ≤ g.threshold <;> simp [s, plan, bid, a]
+  · unfold buyerLoss
+    rw [sum_eq_single t]
+    · by_cases a : g.B_imitate t ≤ g.threshold
+      · rw [min_eq_left (low a), (priced pbe t).2.2.1
+          (by simp [s, plan, bid, a])]
+        rw [acceptLoss, ez]
+      · rw [min_eq_right (high a), ((priced pbe t).2.2.2.1
+          (by simp [s, plan, bid, a])).1]
+        rw [inspectLoss, mt]
+    · intro m _ e
+      by_cases a : g.B_imitate m = 0
+      · rw [(priced pbe m).2.2.1 (by simp [s, plan, bid, e, a]),
+          acceptLoss, zero m a, mul_zero]
+      · rw [(priced pbe m).2.2.2.2 (by simp [s, plan, bid, e, a])]
+        simp [rejectLoss, goodPool, s, plan, atomAt, Ne.symm e]
+    · simp
+
+/-- Exact attainment at any prescribed pure good-type target. -/
+theorem exact_target (t : M) :
+    (∃ s, g.DisclosurePBE s ∧ s.good t = 1 ∧
+      g.buyerLoss s = g.claimedMinimum t) ↔
+    g.Safe t ∧ g.trapped t ≤ g.threshold := by
+  constructor
+  · rintro ⟨s, h, ht, he⟩
+    have pt : 0 < s.good t := by rw [ht]; exact zero_lt_one
+    refine ⟨safe_of_support h pt, ?_⟩
+    have eq (m : M) : 0 < s.good m ↔ m = t := by
+      constructor
+      · intro hm
+        by_contra n
+        have le : s.good m ≤ ∑ j ∈ univ.erase t, s.good j :=
+          single_le_sum (fun j _ => h.good_nonneg j)
+            (mem_erase.mpr ⟨n, mem_univ _⟩)
+        have e := add_sum_erase univ s.good (mem_univ t)
+        linarith only [h.good_total, e, ht, le, hm]
+      · rintro rfl
+        exact pt
+    have sub := support_lower h (g.B_imitate t)
+      (fun m hm => by rw [(eq m).mp hm])
+    have fe : (fun m => 0 < s.good m) = (fun m => m = t) :=
+      funext fun m => propext (eq m)
+    unfold supportBound at sub
+    rw [fe, he, g.formula] at sub
+    change min (g.L * g.B_imitate t)
+      (g.c * (g.G + max g.threshold (g.trapped t))) ≤ _ at sub
+    by_contra! n
+    have b := n.trans_le (g.trap_bounds t).2
+    have a := mul_lt_mul_of_pos_left b g.Lpos
+    have d : g.L * g.threshold < g.c * (g.G + max g.threshold (g.trapped t)) := by
+      rw [← g.crossing, max_eq_right n.le]
+      exact mul_lt_mul_of_pos_left (by linarith only [n]) g.inspect_pos
+    exact (lt_min a d).not_ge (sub.trans (min_le_right _ _))
+  · rintro ⟨safe, hf⟩
+    by_cases a : g.B_imitate t ≤ g.threshold
+    · obtain ⟨s, h, ht, _, _, _, e⟩ :=
+        g.realize t safe _ (g.trap_bounds t).2 le_rfl (Or.inl rfl)
+      have u := (le_div_iff₀ (sub_pos.mpr g.inspect_lt_accept)).mp a
+      have l : g.L * g.B_imitate t ≤ g.c * (g.G + g.B_imitate t) := by
+        linarith only [u]
+      refine ⟨s, h, ht, ?_⟩
+      rw [e, min_eq_left l, g.formula,
+        min_eq_left (mul_le_mul_of_nonneg_left a g.Lpos.le)]
+    · have b := (lt_of_not_ge a).le
+      obtain ⟨s, h, ht, _, _, _, e⟩ :=
+        g.realize t safe _ hf b (Or.inr le_rfl)
+      refine ⟨s, h, ht, ?_⟩
+      rw [e, g.crossing, min_self, g.formula,
+        min_eq_right (mul_le_mul_of_nonneg_left b g.Lpos.le)]
+
+theorem nonsilent (t : M) (ht : t ≠ g.m0) :
+    (∃ s, g.DisclosurePBE s ∧ s.good t = 1 ∧
+      g.buyerLoss s = g.claimedMinimum t) ↔ g.Safe t := by
+  rw [g.exact_target, g.trap_zero ht]
+  exact and_iff_left g.Hpos.le
+
+theorem unraveling {t u : M} (hu : g.B_imitate u = 0) (hv : g.v t < g.v u)
+    (s : DisclosureStrategy β M) (h : g.DisclosurePBE s) :
+    s.accept u = 1 ∧ s.good t = 0 := by
+  refine ⟨(clean_accept h hu).1, le_antisymm ?_ (h.good_nonneg t)⟩
+  exact le_of_not_gt fun ht => hv.not_ge (safe_of_support h ht u hu)
+
+theorem global_attainment [Nontrivial M] (m : M)
+    (hm : ∀ j, g.B_imitate m ≤ g.B_imitate j) :
+    ∃ s, g.DisclosurePBE s ∧ g.buyerLoss s = g.claimedMinimum m := by
+  obtain ⟨t, ht, safe, hf⟩ : ∃ t, g.B_imitate t = g.B_imitate m ∧
+      g.Safe t ∧ g.trapped t ≤ g.threshold := by
+    by_cases a : g.B_imitate m = 0
+    · let T := univ.filter (fun j => g.B_imitate j = 0)
+      have hn : T.Nonempty := ⟨m, mem_filter.mpr ⟨mem_univ _, a⟩⟩
+      obtain ⟨t, ht, he⟩ := exists_max_image T g.v hn
+      have z : g.B_imitate t = 0 := (mem_filter.mp ht).2
+      exact ⟨t, z.trans a.symm, fun j hj =>
+        he j (mem_filter.mpr ⟨mem_univ _, hj⟩),
+        (g.trap_bounds t).2.trans (z.le.trans g.Hpos.le)⟩
+    · have safe (t : M) : g.Safe t := by
+        intro u hu
+        exact (a (le_antisymm ((hm u).trans hu.le) (g.Bnonneg m))).elim
+      by_cases e : m = g.m0
+      · obtain ⟨t, ht⟩ := exists_ne g.m0
+        have h0 : g.B_imitate g.m0 = 1 - g.G := by
+          have u : g.B_imitate g.m0 = ∑ b, g.p b := by
+            simp [B_imitate, cap, g.silence]
+          linarith only [u, g.mass]
+        have eq : g.B_imitate t = g.B_imitate m :=
+          le_antisymm (by rw [e, h0]; exact g.Bbound t) (hm t)
+        exact ⟨t, eq, safe t, by rw [g.trap_zero ht]; exact g.Hpos.le⟩
+      · exact ⟨m, rfl, safe m, by rw [g.trap_zero e]; exact g.Hpos.le⟩
+  obtain ⟨s, h, _, he⟩ := (g.exact_target t).mpr ⟨safe, hf⟩
+  exact ⟨s, h, by rw [he]; simp only [claimedMinimum, ht]⟩
+
+theorem singleton (g₀ : DisclosureGame β Unit)
+    (hc : g₀.c < g₀.L * (1 - g₀.G)) :
+    g₀.DisclosurePBE (singletonInspection β) ∧
+    ∀ s, g₀.DisclosurePBE s →
+      g₀.claimedMinimum () < g₀.c ∧ g₀.buyerLoss s = g₀.c := by
+  have b : g₀.B_imitate () = 1 - g₀.G := by
+    have can (i : β) : g₀.CanSend i () := by
+      have e : g₀.m0 = () := Subsingleton.elim _ _
+      rw [← e]
+      exact g₀.silence i
+    have e : g₀.B_imitate () = ∑ i, g₀.p i := by
+      simp [B_imitate, cap, can]
+    linarith only [e, g₀.mass]
+  have high : g₀.threshold < g₀.B_imitate () := by
+    rw [b]
+    unfold threshold
+    apply (div_lt_iff₀ (sub_pos.mpr g₀.inspect_lt_accept)).mpr
+    linarith only [hc]
+  have small : g₀.claimedMinimum () < g₀.c := by
+    rw [g₀.formula]
+    refine lt_of_le_of_lt (min_le_right _ _) ?_
+    rw [← g₀.crossing]
+    have u : g₀.G + g₀.threshold < 1 := by linarith only [high, b]
+    simpa using mul_lt_mul_of_pos_left u g₀.inspect_pos
+  have all (s : DisclosureStrategy β Unit) (h : g₀.DisclosurePBE s) :
+      s = singletonInspection β ∧ g₀.buyerLoss s = g₀.c := by
+    have x : s.good () = 1 := by simpa using h.good_total
+    have y (i : β) : s.bad i () = 1 := by simpa using h.bad_total i
+    have eg : g₀.goodPool s () = g₀.G := by simp [goodPool, x]
+    have eb : g₀.badPool s () = 1 - g₀.G := by
+      have e : g₀.badPool s () = ∑ i, g₀.p i := by simp [badPool, y]
+      linarith only [e, g₀.mass]
+    have ep : g₀.poolMass s () = 1 := by rw [poolMass, eg, eb]; ring
+    have pi := priced h ()
+    have l : g₀.poolLoss s () ≤ g₀.c := by
+      simpa [inspectLoss, ep] using pi.2.1
+    have a : s.accept () = 0 := by
+      apply le_antisymm _ (h.accept_nonneg ())
+      apply le_of_not_gt
+      intro u
+      rw [pi.2.2.1 u, acceptLoss, eb] at l
+      exact hc.not_ge l
+    have r : s.reject () = 0 := by
+      apply le_antisymm _ (h.reject_nonneg ())
+      apply le_of_not_gt
+      intro u
+      rw [pi.2.2.2.2 u, rejectLoss, eg] at l
+      exact g₀.inspect_lt_reject.not_ge l
+    have i : s.inspect () = 1 := by
+      simpa only [a, r, zero_add, add_zero] using h.buyer_total ()
+    constructor
+    · cases s
+      simp only [singletonInspection, DisclosureStrategy.mk.injEq]
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · funext m; cases m; exact x
+      · funext j m; cases m; exact y j
+      · funext m; cases m; exact a
+      · funext m; cases m; exact i
+      · funext m; cases m; exact r
+    · simp [buyerLoss, poolLoss, a, i, r, inspectLoss, ep]
+  have safe : g₀.Safe () := by
+    intro m _
+    cases m
+    exact le_rfl
+  obtain ⟨s, h, _⟩ :=
+    g₀.realize () safe _ (g₀.trap_bounds ()).2 le_rfl (Or.inl rfl)
+  refine ⟨?_, fun s h => ⟨small, (all s h).2⟩⟩
+  rw [← (all s h).1]
+  exact h
+
+/-- Factor two is attained by an equilibrium with two supported messages. -/
+def doubleGame : DisclosureGame Unit Bool where
+  G := 1 / 4
+  p := fun _ => 3 / 4
+  m0 := false
+  CanSend := fun _ _ => True
+  v := fun _ => 1
+  L := 1
+  R := 3
+  c := 1 / 2
+  good_pos := by norm_num
+  bad_nonneg := by intro; norm_num
+  mass := by norm_num
+  silence := by intro; trivial
+  value_pos := by intro; norm_num
+  inspect_pos := by norm_num
+  inspect_lt_accept := by norm_num
+  inspect_lt_reject := by norm_num
+
+def doubleStrategy : DisclosureStrategy Unit Bool :=
+  ⟨fun _ => 1 / 2, fun _ _ => 1 / 2, fun _ => 0, fun _ => 1, fun _ => 0⟩
+
+theorem double_witness :
+    doubleGame.DisclosurePBE doubleStrategy ∧
+    doubleGame.claimedMinimum false = 1 / 4 ∧
+    doubleGame.supportBound doubleStrategy (doubleGame.B_imitate false) = 1 / 2 ∧
+    doubleGame.buyerLoss doubleStrategy = 1 / 2 := by
+  constructor
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ⟨fun _ => ⟨1 / 4, fun _ => 3 / 4⟩, ?_⟩⟩
+    · intro; norm_num [doubleStrategy]
+    · norm_num [doubleStrategy, Fintype.sum_bool]
+    · intro i m; norm_num [doubleStrategy]
+    · intro; norm_num [doubleStrategy, Fintype.sum_bool]
+    · intro i m _; trivial
+    · intro; norm_num [doubleStrategy]
+    · intro; norm_num [doubleStrategy]
+    · intro; norm_num [doubleStrategy]
+    · intro; norm_num [doubleStrategy]
+    · intro m _ j; exact le_rfl
+    · intro i m _ j _; exact le_rfl
+    · intro m
+      constructor
+      · norm_num
+      · intro; norm_num
+      · norm_num
+      · intro i _; exact ⟨by norm_num [doubleGame], trivial⟩
+      · intro _
+        norm_num [poolMass, goodPool, badPool, doubleGame, doubleStrategy]
+      · norm_num [Response, doubleGame, doubleStrategy]
+  · have b : doubleGame.B_imitate false = 3 / 4 := by
+      norm_num [B_imitate, cap, doubleGame]
+    have t : doubleGame.threshold = 1 / 4 := by
+      norm_num [threshold, doubleGame]
+    have f : doubleGame.forced (fun m => 0 < doubleStrategy.good m) = 3 / 4 := by
+      norm_num [forced, doubleGame, doubleStrategy]
+    have p (m : Bool) : doubleGame.poolLoss doubleStrategy m = 1 / 4 := by
+      norm_num [poolLoss, inspectLoss, poolMass, goodPool, badPool,
+        doubleGame, doubleStrategy]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [doubleGame.formula, b, t]
+      norm_num [doubleGame, min_def]
+    · unfold supportBound
+      rw [b, t, f]
+      norm_num [doubleGame, min_def, max_def]
+    · unfold buyerLoss
+      rw [Fintype.sum_bool, p, p]
+      norm_num
+
+theorem factor_two (s : DisclosureStrategy β M) (k : ℝ)
+    (hk : 0 ≤ k) (hG : (1 : ℝ) / 4 ≤ g.G) (hc : g.c = g.L / 2) :
+    g.supportBound s k ≤ 2 * min (g.L * k) (g.L * g.threshold) := by
+  have hH : g.threshold = g.G := by
+    unfold threshold
+    apply (div_eq_iff (sub_pos.mpr g.inspect_lt_accept).ne').mpr
+    rw [hc]
+    ring
+  have ff : g.forced (fun m => 0 < s.good m) ≤ 1 - g.G := by
+    have e : g.forced (fun m => 0 < s.good m) ≤ ∑ b, g.p b := by
       apply sum_le_sum
       intro b _
       split
       · exact le_rfl
       · exact g.bad_nonneg b
-    linarith [g.mass]
+    linarith only [e, g.mass]
+  have u : max g.threshold (g.forced (fun m => 0 < s.good m)) ≤ 3 * g.G :=
+    max_le (by linarith only [hH, g.good_pos]) (by linarith only [ff, hG])
+  unfold supportBound
+  rcases le_total (g.L * k) (g.L * g.threshold) with a | a
+  · rw [min_eq_left a]
+    exact (min_le_left _ _).trans (by linarith only [mul_nonneg g.Lpos.le hk])
+  · rw [min_eq_right a]
+    refine (min_le_right _ _).trans ?_
+    have v := mul_le_mul_of_nonneg_left u g.inspect_pos.le
+    rw [hH] at v ⊢
+    rw [hc] at v ⊢
+    linarith only [v]
 
-theorem threshold_cost :
-    g.L * g.threshold = g.G * g.L * g.c / (g.L - g.c) := by
-  unfold threshold
-  ring
-
-theorem minimum_le_cost (m : M) : g.claimedMinimum m ≤ g.c := by
-  have hd := sub_pos.mpr g.inspect_lt_accept
-  have hl := g.inspect_pos.trans g.inspect_lt_accept
-  unfold claimedMinimum
-  by_cases hc : g.c ≤ g.L * (1 - g.G)
-  · apply (min_le_right _ _).trans
-    rw [div_le_iff₀ hd]
-    nlinarith [mul_le_mul_of_nonneg_right hc g.inspect_pos.le]
-  · exact (min_le_left _ _).trans
-      ((mul_le_mul_of_nonneg_left (g.imitate_bounds m).2 hl.le).trans
-        (le_of_not_ge hc))
-
-theorem poolLoss_lower (s : DisclosureStrategy β M) (h : g.DisclosurePBE s)
-    (m : M) (z : ℝ) (ha : z ≤ g.acceptLoss s m)
-    (hi : z ≤ g.inspectLoss s m) (hr : z ≤ g.rejectLoss s m) :
-    z ≤ g.poolLoss s m := by
-  calc
-    z = (s.accept m + s.inspect m + s.reject m) * z := by
-      rw [h.buyer_total,one_mul]
-    _ = s.accept m*z + s.inspect m*z + s.reject m*z := by ring
-    _ ≤ _ := add_le_add (add_le_add
-      (mul_le_mul_of_nonneg_left ha (h.accept_nonneg m))
-      (mul_le_mul_of_nonneg_left hi (h.inspect_nonneg m)))
-      (mul_le_mul_of_nonneg_left hr (h.reject_nonneg m))
-
-private theorem poolNN (s : DisclosureStrategy β M) (h : g.DisclosurePBE s)
-    (m : M) : 0 ≤ g.goodPool s m ∧ 0 ≤ g.badPool s m ∧
-      0 ≤ g.poolLoss s m := by
-  have gn : 0 ≤ g.goodPool s m := mul_nonneg g.good_pos.le (h.good_nonneg m)
-  have bn : 0 ≤ g.badPool s m :=
-    sum_nonneg fun b _ => mul_nonneg (g.bad_nonneg b) (h.bad_nonneg b m)
-  have rn : 0 ≤ g.R := by
-    by_contra! hr
-    have e := mul_nonpos_of_nonpos_of_nonneg hr.le g.good_pos.le
-    linarith [g.inspect_lt_reject,g.inspect_pos]
-  exact ⟨gn,bn,g.poolLoss_lower s h m 0
-    (mul_nonneg (g.inspect_pos.trans g.inspect_lt_accept).le bn)
-    (mul_nonneg g.inspect_pos.le (add_nonneg gn bn))
-    (mul_nonneg rn gn)⟩
-
-private theorem accepting_bound (s : DisclosureStrategy β M)
-    (h : g.DisclosurePBE s) (j : M) (hj : 0 < s.accept j) :
-    g.L * g.B_imitate j ≤ g.buyerLoss s := by
-  let w : β → ℝ := fun b => if g.CanSend b j then g.p b else 0
-  have loc (m : M) :
-      g.L * (∑ b, w b * s.bad b m) ≤ g.poolLoss s m := by
-    obtain ⟨gn,bn,nn⟩ := g.poolNN s h m
-    by_cases ha : 0 < s.accept m
-    · have ub : (∑ b, w b * s.bad b m) ≤ g.badPool s m := by
-        apply sum_le_sum
-        intro b _
-        apply mul_le_mul_of_nonneg_right _ (h.bad_nonneg b m)
-        dsimp only [w]
-        split
-        · exact le_rfl
-        · exact g.bad_nonneg b
-      apply (mul_le_mul_of_nonneg_left ub
-        (g.inspect_pos.trans g.inspect_lt_accept).le).trans
-      by_cases hm : 0 < g.poolMass s m
-      · obtain ⟨i,r⟩ := h.accept_optimal m hm ha
-        exact g.poolLoss_lower s h m _ le_rfl i r
-      · have z : g.badPool s m = 0 := by
-          unfold poolMass at hm
-          linarith
-        simpa [z] using nn
-    · have z (b : β) : w b * s.bad b m = 0 := by
-        by_cases hc : g.CanSend b j
-        · have hb : s.bad b m = 0 := by
-            apply le_antisymm _ (h.bad_nonneg b m)
-            by_contra! hp
-            have opt := h.bad_optimal b m hp j hc
-            have pos : 0 < g.badPayoff s j :=
-              mul_pos (g.value_pos j) hj
-            have neg : g.badPayoff s m ≤ 0 :=
-              mul_nonpos_of_nonneg_of_nonpos
-                (g.value_pos m).le (le_of_not_gt ha)
-            exact (not_lt_of_ge neg) (pos.trans_le opt)
-          rw [hb,mul_zero]
-        · simp [w,hc]
-      simpa only [z,sum_const_zero,mul_zero] using nn
-  calc
-    g.L * g.B_imitate j =
-        g.L * (∑ b, w b * (∑ m, s.bad b m)) := by
-      simp only [h.bad_total,mul_one]
-      rfl
-    _ = g.L * (∑ b, ∑ m, w b * s.bad b m) := by
-      simp only [mul_sum]
-    _ = ∑ m, g.L * (∑ b, w b * s.bad b m) := by
-      rw [sum_comm,mul_sum]
-    _ ≤ g.buyerLoss s := sum_le_sum fun m _ => loc m
-
-private theorem pool_totals (s : DisclosureStrategy β M)
-    (h : g.DisclosurePBE s) :
-    (∑ m, g.goodPool s m) = g.G ∧
-    (∑ m, g.poolMass s m) = 1 := by
-  have good : (∑ m, g.goodPool s m) = g.G := by
-    unfold goodPool
-    rw [← mul_sum,h.good_total,mul_one]
-  have bad : (∑ m, g.badPool s m) = ∑ b, g.p b := by
-    unfold badPool
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro b _
-    rw [← mul_sum,h.bad_total,mul_one]
-  refine ⟨good,?_⟩
-  unfold poolMass
-  rw [sum_add_distrib,good,bad]
-  exact g.mass
-
-private theorem inspecting_bound (s : DisclosureStrategy β M)
-    (h : g.DisclosurePBE s) (ha : ∀ m, s.accept m = 0) :
-    g.G * g.L * g.c / (g.L - g.c) ≤ g.buyerLoss s := by
-  obtain ⟨good,total⟩ := g.pool_totals s h
-  have hd : 0 < g.L - g.c := sub_pos.mpr g.inspect_lt_accept
-  have hl : 0 < g.L := g.inspect_pos.trans g.inspect_lt_accept
-  have existsInspect : ∃ j, 0 < s.inspect j := by
-    by_contra! hn
-    have all (m : M) : g.rejectLoss s m ≤ g.inspectLoss s m := by
-      have iz := le_antisymm (hn m) (h.inspect_nonneg m)
-      have rz : s.reject m = 1 := by
-        have e := h.buyer_total m
-        rw [ha m,iz] at e
-        linarith
-      by_cases hm : 0 < g.poolMass s m
-      · exact (h.reject_optimal m hm (by rw [rz]; norm_num)).2
-      · obtain ⟨gn,bn,_⟩ := g.poolNN s h m
-        unfold poolMass at hm
-        have gz : g.goodPool s m = 0 := by linarith
-        have bz : g.badPool s m = 0 := by linarith
-        simp [rejectLoss,inspectLoss,poolMass,gz,bz]
-    have agg : (∑ m, g.rejectLoss s m) ≤
-        ∑ m, g.inspectLoss s m :=
-      sum_le_sum fun m _ => all m
-    unfold rejectLoss inspectLoss at agg
-    rw [← mul_sum,← mul_sum,good,total,mul_one] at agg
-    exact (not_le_of_gt g.inspect_lt_reject) agg
-  obtain ⟨j,hj⟩ := existsInspect
-  have pay : 0 < g.goodPayoff s j := by
-    unfold goodPayoff
-    rw [ha j,zero_add]
-    exact mul_pos (g.value_pos j) hj
-  have loc (m : M) :
-      (g.goodPool s m * g.L * g.c) / (g.L - g.c) ≤
-        g.poolLoss s m := by
-    obtain ⟨gn,bn,nn⟩ := g.poolNN s h m
-    by_cases hg : 0 < s.good m
-    · have hm : 0 < g.poolMass s m :=
-        add_pos_of_pos_of_nonneg (mul_pos g.good_pos hg) bn
-      have hi : 0 < s.inspect m := by
-        by_contra! hi
-        have np : g.goodPayoff s m ≤ 0 := by
-          unfold goodPayoff
-          rw [ha m,zero_add]
-          exact mul_nonpos_of_nonneg_of_nonpos (g.value_pos m).le hi
-        exact (not_lt_of_ge np)
-          (pay.trans_le (h.good_optimal m hg j))
-      obtain ⟨ia,ir⟩ := h.inspect_optimal m hm hi
-      have low :
-          (g.goodPool s m * g.L * g.c) / (g.L - g.c) ≤
-            g.inspectLoss s m := by
-        rw [div_le_iff₀ hd]
-        unfold inspectLoss poolMass
-        unfold inspectLoss poolMass acceptLoss at ia
-        nlinarith only [mul_le_mul_of_nonneg_left ia g.inspect_pos.le]
-      exact low.trans (g.poolLoss_lower s h m _ ia le_rfl ir)
-    · have z : s.good m = 0 :=
-        le_antisymm (le_of_not_gt hg) (h.good_nonneg m)
-      simpa [goodPool,z] using nn
-  calc
-    g.G * g.L * g.c / (g.L - g.c) =
-        (∑ m, g.goodPool s m) * g.L * g.c / (g.L - g.c) := by
-      rw [good]
-    _ = ∑ m, (g.goodPool s m * g.L * g.c) / (g.L - g.c) := by
-      rw [sum_mul,sum_mul,sum_div]
-    _ ≤ g.buyerLoss s := sum_le_sum fun m _ => loc m
-
-theorem disclosure_lower_bound (s : DisclosureStrategy β M)
-    (h : g.DisclosurePBE s) :
-    ∀ m_star : M,
-      (∀ m : M, g.B_imitate m_star ≤ g.B_imitate m) →
-      g.claimedMinimum m_star ≤ g.buyerLoss s := by
-  intro m_star hmin
-  unfold claimedMinimum
-  by_cases ha : ∃ m, 0 < s.accept m
-  · obtain ⟨m,hm⟩ := ha
-    have hL : 0 ≤ g.L :=
-      (g.inspect_pos.trans g.inspect_lt_accept).le
-    exact (min_le_left _ _).trans
-      ((mul_le_mul_of_nonneg_left (hmin m) hL).trans
-        (g.accepting_bound s h m hm))
-  · have hz (m : M) : s.accept m = 0 :=
-      le_antisymm (le_of_not_gt fun hp => ha ⟨m,hp⟩)
-        (h.accept_nonneg m)
-    exact (min_le_right _ _).trans
-      (g.inspecting_bound s h hz)
-
-theorem imitate_minimizer_exists :
-    ∃ m_star : M, ∀ m : M,
-      g.B_imitate m_star ≤ g.B_imitate m := by
-  have hn : (univ : Finset M).Nonempty :=
-    ⟨g.m0,mem_univ _⟩
-  obtain ⟨m_star,_,hmin⟩ :=
-    Finset.exists_min_image univ g.B_imitate hn
-  exact ⟨m_star,fun m => hmin m (mem_univ m)⟩
-
-theorem disclosure_lower_bound_of_claimed_minimizer
-    (s : DisclosureStrategy β M) (h : g.DisclosurePBE s) :
-    ∀ m_star : M,
-      (∀ m : M, g.claimedMinimum m_star ≤ g.claimedMinimum m) →
-      g.claimedMinimum m_star ≤ g.buyerLoss s := by
-  intro m_star hmin
-  obtain ⟨m,hm⟩ := g.imitate_minimizer_exists
-  exact (hmin m).trans (g.disclosure_lower_bound s h m hm)
-
-theorem disclosure_universal_lower_bound :
-    ∀ m_star : M,
-      (∀ m : M, g.B_imitate m_star ≤ g.B_imitate m) →
-      ∀ s : DisclosureStrategy β M, g.DisclosurePBE s →
-        min (g.L * g.B_imitate m_star)
-          (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s := by
-  intro m_star hmin s h
-  exact g.disclosure_lower_bound s h m_star hmin
-
-
-end Lower
-
-section Singleton
-variable {β M : Type} [Fintype β] [Fintype M]
-theorem positive_pool_unique_inspection
-    (g : DisclosureGame β M) (s : DisclosureStrategy β M)
-    (h : g.DisclosurePBE s) (m : M)
-    (hm : 0 < g.poolMass s m)
-    (ha : g.inspectLoss s m < g.acceptLoss s m)
-    (hr : g.inspectLoss s m < g.rejectLoss s m) :
-    s.accept m = 0 ∧ s.inspect m = 1 ∧ s.reject m = 0 ∧
-    g.poolLoss s m = g.inspectLoss s m := by
-  have a : s.accept m = 0 := by
-    apply le_antisymm _ (h.accept_nonneg m)
-    exact le_of_not_gt fun hp =>
-      (not_le_of_gt ha) (h.accept_optimal m hm hp).1
-  have r : s.reject m = 0 := by
-    apply le_antisymm _ (h.reject_nonneg m)
-    exact le_of_not_gt fun hp =>
-      (not_le_of_gt hr) (h.reject_optimal m hm hp).2
-  have i : s.inspect m = 1 := by
-    simpa [a, r] using h.buyer_total m
-  exact ⟨a, i, r, by simp [poolLoss, a, i, r]⟩
-
-theorem singleton_pool
-    (g : DisclosureGame β Unit) (s : DisclosureStrategy β Unit)
-    (h : g.DisclosurePBE s) :
-    g.goodPool s () = g.G ∧
-    g.badPool s () = 1 - g.G ∧
-    g.poolMass s () = 1 := by
-  have hg : s.good () = 1 := by
-    simpa using h.good_total
-  have hb (b : β) : s.bad b () = 1 := by
-    simpa using h.bad_total b
-  have x : g.goodPool s () = g.G := by
-    simp [goodPool, hg]
-  have y : g.badPool s () = 1 - g.G := by
-    simp only [badPool, hb, mul_one]
-    linarith [g.mass]
-  exact ⟨x, y, by unfold poolMass; rw [x, y]; ring⟩
-
-theorem singleton_forced_inspection
-    (g : DisclosureGame β Unit) (s : DisclosureStrategy β Unit)
-    (h : g.DisclosurePBE s)
-    (hc : g.c < g.L * (1 - g.G)) :
-    s.accept () = 0 ∧ s.inspect () = 1 ∧ s.reject () = 0 ∧
-    g.buyerLoss s = g.c := by
-  obtain ⟨x, y, z⟩ := singleton_pool g s h
-  have a : g.inspectLoss s () < g.acceptLoss s () := by
-    simpa [inspectLoss, acceptLoss, z, y] using hc
-  have r : g.inspectLoss s () < g.rejectLoss s () := by
-    simpa [inspectLoss, rejectLoss, z, x] using g.inspect_lt_reject
-  obtain ⟨ha, hi, hr, he⟩ :=
-    positive_pool_unique_inspection g s h ()
-      (by rw [z]; norm_num) a r
-  refine ⟨ha, hi, hr, ?_⟩
-  simpa [buyerLoss, inspectLoss, z] using he
-
-
-
-theorem singleton_inspection_pbe
-    (g : DisclosureGame β Unit)
-    (hc : g.c ≤ g.L * (1 - g.G)) :
-    g.DisclosurePBE (singletonInspection β) := by
-  let s := singletonInspection β
-  have gx : g.goodPool s () = g.G := by
-    simp [goodPool, s, singletonInspection]
-  have bx : g.badPool s () = 1 - g.G := by
-    simp only [badPool, s, singletonInspection, mul_one]
-    linarith [g.mass]
-  have mx : g.poolMass s () = 1 := by
-    unfold poolMass
-    rw [gx, bx]
-    ring
-  change g.DisclosurePBE s
-  constructor
-  · intro m
-    simp [s, singletonInspection]
-  · simp [s, singletonInspection]
-  · intro b m
-    simp [s, singletonInspection]
-  · intro b
-    simp [s, singletonInspection]
-  · intro b m _
-    rw [Subsingleton.elim m g.m0]
-    exact g.silence b
-  · intro m
-    simp [s, singletonInspection]
-  · intro m
-    simp [s, singletonInspection]
-  · intro m
-    simp [s, singletonInspection]
-  · intro m
-    simp [s, singletonInspection]
-  · intro m _ j
-    rw [Subsingleton.elim j m]
-  · intro b m _ j _
-    rw [Subsingleton.elim j m]
-  · intro m _ hp
-    simp [s, singletonInspection] at hp
-  · intro m _ _
-    cases m
-    constructor
-    · simpa [inspectLoss, acceptLoss, mx, bx] using hc
-    · simpa [inspectLoss, rejectLoss, mx, gx] using
-        g.inspect_lt_reject.le
-  · intro m _ hp
-    simp [s, singletonInspection] at hp
-
-theorem singleton_imitators (g : DisclosureGame β Unit) :
-    g.B_imitate () = 1 - g.G := by
-  classical
-  have can (b : β) : g.CanSend b () := by
-    rw [Subsingleton.elim () g.m0]
-    exact g.silence b
-  simp only [B_imitate, if_pos (can _)]
-  linarith [g.mass]
-
-theorem singleton_strict_gap
-    (g : DisclosureGame β Unit)
-    (hc : g.c < g.L * (1 - g.G)) :
-    g.threshold < g.B_imitate () ∧
-    g.claimedMinimum () = g.G * g.L * g.c / (g.L - g.c) ∧
-    g.claimedMinimum () < g.c := by
-  have hd : 0 < g.L - g.c := sub_pos.mpr g.inspect_lt_accept
-  have hp : 0 < g.L := g.inspect_pos.trans g.inspect_lt_accept
-  have ht : g.threshold < g.B_imitate () := by
-    rw [singleton_imitators, threshold, div_lt_iff₀ hd]
-    nlinarith
-  have he : g.G * g.L * g.c / (g.L - g.c) < g.c := by
-    rw [div_lt_iff₀ hd]
-    have h := mul_lt_mul_of_pos_right hc g.inspect_pos
-    nlinarith
-  have hb : g.c < g.L * g.B_imitate () := by
-    rwa [singleton_imitators]
-  have hmin : g.claimedMinimum () =
-      g.G * g.L * g.c / (g.L - g.c) :=
-    min_eq_right (he.trans hb).le
-  exact ⟨ht, hmin, hmin.trans_lt he⟩
-
-
-end Singleton
-
-section Realize
-variable {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
-variable [DecidableEq M] (t : M) [∀ b, Decidable (g.CanSend b t)]
-private theorem realize (ht : t ≠ g.m0) (q a : ℝ) (hq : 0 ≤ q) (hq' : q ≤ 1)
-    (mode : (a = 1 ∧ q = 1 ∧ g.B_imitate t ≤ g.threshold) ∨
-      (a = 0 ∧ g.B_imitate t * q = g.threshold)) :
-    g.DisclosurePBE (g.plan t q a) ∧
-      g.buyerLoss (g.plan t q a) = g.L * (g.B_imitate t * q) := by
-  let s := g.plan t q a
-  have hw (b : β) : 0 ≤ g.weight t q b ∧ g.weight t q b ≤ 1 := by
-    unfold weight
-    split <;> simp [hq, hq']
-  have hn (b : β) (m : M) : 0 ≤ s.bad b m := by
-    dsimp only [s, plan]
-    split_ifs <;> linarith [(hw b).1, (hw b).2]
-  have ha : 0 ≤ a ∧ a ≤ 1 := by
-    rcases mode with ⟨e, _⟩ | ⟨e, _⟩ <;> simp [e]
-  have an (m : M) : 0 ≤ s.accept m := by
-    by_cases e : m = t <;> simp [s, plan, e, ha.1]
-  have hg : g.goodPool s t = g.G := by simp [goodPool, s, plan]
-  have hb : g.badPool s t = g.B_imitate t * q := by
-    unfold badPool B_imitate
-    rw [sum_mul]
-    apply sum_congr rfl
-    intro b _
-    by_cases e : g.CanSend b t <;> simp [s, plan, weight, e, ht]
-  have hir : g.inspectLoss s t ≤ g.rejectLoss s t := by
-    have hu : g.badPool s t ≤ ∑ b, g.p b := by
-      unfold badPool
-      apply sum_le_sum
-      intro b _
-      simpa [s, plan, ht] using
-        mul_le_mul_of_nonneg_left (hw b).2 (g.bad_nonneg b)
-    have hm : g.G + g.badPool s t ≤ 1 := by linarith [g.mass]
-    rw [inspectLoss, poolMass, rejectLoss, hg]
-    exact (mul_le_mul_of_nonneg_left hm g.inspect_pos.le).trans
-      (by simpa using g.inspect_lt_reject.le)
-  have hd := sub_pos.mpr g.inspect_lt_accept
-  have eq : (g.L - g.c) * g.threshold = g.G * g.c := by
-    rw [mul_comm, threshold, div_mul_cancel₀ _ hd.ne']
-  have cmp : (a = 1 ∧ q = 1 ∧ g.acceptLoss s t ≤ g.inspectLoss s t) ∨
-      (a = 0 ∧ g.acceptLoss s t = g.inspectLoss s t) := by
-    rcases mode with ⟨ea, eq', h⟩ | ⟨ea, h⟩
-    · refine Or.inl ⟨ea, eq', ?_⟩
-      simp only [acceptLoss, inspectLoss, poolMass, hg, hb, eq', mul_one]
-      linarith only [eq, mul_le_mul_of_nonneg_left h hd.le]
-    · refine Or.inr ⟨ea, ?_⟩
-      simp only [acceptLoss, inspectLoss, poolMass, hg, hb, h]
-      linarith only [eq]
-  have va : a + (1 - a) = 1 := by ring
-  change g.DisclosurePBE s ∧ g.buyerLoss s = _
-  constructor
-  · refine ⟨?_, ?_, hn, ?_, ?_, an, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro m; by_cases e : m = t <;> simp [s, plan, e]
-    · simp [s, plan]
-    · intro b; simp [s, plan, sum_add_distrib] <;> ring
-    · intro b m hm
-      by_cases e : m = g.m0
-      · subst m; exact g.silence b
-      by_cases f : m = t
-      · subst m; by_contra h; simp [s, plan, weight, h, ht] at hm
-      simp [s, plan, e, f] at hm
-    · intro m; by_cases e : m = t <;> simp [s, plan, e, sub_nonneg.mpr ha.2]
-    · intro m; by_cases e : m = t <;> simp [s, plan, e]
-    · intro m; by_cases e : m = t <;> simp [s, plan, e, va]
-    · intro m hm j
-      by_cases e : m = t
-      · subst m
-        by_cases f : j = t
-        · subst j; exact le_rfl
-        simpa [goodPayoff, s, plan, f, va] using (g.value_pos t).le
-      simp [s, plan, e] at hm
-    · intro b m hm j hj
-      by_cases f : j = t
-      · subst j
-        by_cases e : m = t
-        · subst m; exact le_rfl
-        rcases cmp with ⟨_, u, _⟩ | ⟨u, _⟩
-        · simp [s, plan, weight, e, hj, u] at hm
-        · simp [badPayoff, s, plan, u]
-      unfold badPayoff
-      rw [show s.accept j = 0 by simp [s, plan, f], mul_zero]
-      exact mul_nonneg (g.value_pos m).le (an m)
-    · intro m _ hm
-      by_cases e : m = t
-      · subst m
-        rcases cmp with ⟨_, _, h⟩ | ⟨_, h⟩
-        · exact ⟨h, h.trans hir⟩
-        · exact ⟨h.le, h.le.trans hir⟩
-      simp [s, plan, e] at hm
-    · intro m _ hm
-      by_cases e : m = t
-      · subst m
-        rcases cmp with ⟨u, _, _⟩ | ⟨_, h⟩
-        · simp [s, plan, u] at hm
-        · exact ⟨h.ge, hir⟩
-      simp [s, plan, e] at hm
-    · intro m _ hm
-      by_cases e : m = t
-      · simp [s, plan, e] at hm
-      have z : g.goodPool s m = 0 := by simp [goodPool, s, plan, e]
-      have p : 0 ≤ g.badPool s m :=
-        sum_nonneg fun b _ => mul_nonneg (g.bad_nonneg b) (hn b m)
-      simp only [rejectLoss, acceptLoss, inspectLoss, poolMass, z, mul_zero, zero_add]
-      exact ⟨mul_nonneg (g.inspect_pos.trans g.inspect_lt_accept).le p,
-        mul_nonneg g.inspect_pos.le p⟩
-  · unfold buyerLoss
-    rw [sum_eq_single t]
-    · rw [← hb]
-      change g.poolLoss s t = g.acceptLoss s t
-      rcases cmp with ⟨u, _, _⟩ | ⟨u, h⟩
-      · simp [poolLoss, s, plan, u]
-      · rw [h]; simp [poolLoss, s, plan, u]
-    · intro m _ e; simp [poolLoss, rejectLoss, goodPool, s, plan, e]
-    · simp
-
-
-end Realize
 
 end DisclosureGame
-
-theorem verifiable_disclosure_two_regime_pbe_attainment
-    {β M : Type} [Fintype β] [Fintype M] [DecidableEq M]
-    (g : DisclosureGame β M) (t : M) [∀ b, Decidable (g.CanSend b t)]
-    (ht : t ≠ g.m0) :
-    (g.B_imitate t ≤ g.threshold →
-      g.DisclosurePBE (g.plan t 1 1) ∧ g.buyerLoss (g.plan t 1 1) = g.L * g.B_imitate t) ∧
-    (g.threshold < g.B_imitate t →
-      let q := g.threshold / g.B_imitate t
-      0 < q ∧ q < 1 ∧ g.DisclosurePBE (g.plan t q 0) ∧
-        g.buyerLoss (g.plan t q 0) = g.G * g.L * g.c / (g.L - g.c)) ∧
-    ∃ s, g.DisclosurePBE s ∧
-      g.buyerLoss s = min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c)) := by
-  have hc : g.L * g.threshold = g.G * g.L * g.c / (g.L - g.c) := by
-    unfold DisclosureGame.threshold; ring
-  have hl := (g.inspect_pos.trans g.inspect_lt_accept).le
-  by_cases h : g.B_imitate t ≤ g.threshold
-  · have hs := g.realize t ht 1 1 zero_le_one le_rfl (Or.inl ⟨rfl, rfl, h⟩)
-    rw [mul_one] at hs
-    refine ⟨fun _ => hs, fun k => (not_lt_of_ge h k).elim, _, hs.1, ?_⟩
-    rw [← hc, min_eq_left (mul_le_mul_of_nonneg_left h hl)]
-    exact hs.2
-  · have k := lt_of_not_ge h
-    have hp : 0 < g.threshold :=
-      div_pos (mul_pos g.good_pos g.inspect_pos) (sub_pos.mpr g.inspect_lt_accept)
-    have hb := hp.trans k
-    let q := g.threshold / g.B_imitate t
-    have hq : 0 < q := div_pos hp hb
-    have hu : q < 1 := (div_lt_iff₀ hb).mpr (by simpa using k)
-    have he : g.B_imitate t * q = g.threshold := by
-      unfold q; rw [mul_comm, div_mul_cancel₀ _ hb.ne']
-    have hs := g.realize t ht q 0 hq.le hu.le (Or.inr ⟨rfl, he⟩)
-    rw [he, hc] at hs
-    refine ⟨fun u => (h u).elim, fun _ => ⟨hq, hu, hs⟩, _, hs.1, ?_⟩
-    rw [min_eq_right (show g.G * g.L * g.c / (g.L - g.c) ≤ g.L * g.B_imitate t by
-      rw [← hc]; exact mul_le_mul_of_nonneg_left k.le hl)]
-    exact hs.2
-
 
 
 namespace Audit
@@ -1731,34 +2083,38 @@ theorem minimax_trace_audit_game_characterization_v3 :
 
 
 theorem verifiable_disclosure_imitation_pbe_characterization :
-    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M) (m_star : M),
-      (∀ m : M, g.B_imitate m_star ≤ g.B_imitate m) →
-      ∀ s : DisclosureStrategy β M, g.DisclosurePBE s →
-        min (g.L * g.B_imitate m_star) (g.G * g.L * g.c / (g.L - g.c)) ≤ g.buyerLoss s) ∧
-    (∀ {β : Type} [Fintype β] (g₀ : DisclosureGame β Unit),
-      g₀.c < g₀.L * (1 - g₀.G) →
-      g₀.DisclosurePBE (DisclosureGame.singletonInspection β) ∧
-      (∀ s, g₀.DisclosurePBE s →
-        g₀.claimedMinimum () < g₀.c ∧ g₀.buyerLoss s = g₀.c)) ∧
-    (∀ {β M : Type} [Fintype β] [Fintype M] [DecidableEq M]
-      (g : DisclosureGame β M) (t : M) [∀ b, Decidable (g.CanSend b t)],
-      t ≠ g.m0 →
-      (g.B_imitate t ≤ g.threshold →
-        g.DisclosurePBE (g.plan t 1 1) ∧ g.buyerLoss (g.plan t 1 1) = g.L * g.B_imitate t) ∧
-      (g.threshold < g.B_imitate t →
-        let q := g.threshold / g.B_imitate t
-        0 < q ∧ q < 1 ∧ g.DisclosurePBE (g.plan t q 0) ∧
-          g.buyerLoss (g.plan t q 0) = g.G * g.L * g.c / (g.L - g.c)) ∧
-      ∃ s, g.DisclosurePBE s ∧
-        g.buyerLoss s = min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c))) := by
-  refine ⟨fun g m_star hmin s hs => g.disclosure_universal_lower_bound m_star hmin s hs, ?_,
-    fun g t _ ht => verifiable_disclosure_two_regime_pbe_attainment g t ht⟩
-  intro β _ g₀ hc
-  refine ⟨DisclosureGame.singleton_inspection_pbe g₀ hc.le, ?_⟩
-  intro s hs
-  exact ⟨(DisclosureGame.singleton_strict_gap g₀ hc).2.2,
-    (DisclosureGame.singleton_forced_inspection g₀ s hs hc).2.2.2⟩
-
+    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
+      (t : M), (∀ m, g.B_imitate t ≤ g.B_imitate m) →
+      ∀ s, g.DisclosurePBE s →
+        min (g.L * g.B_imitate t) (g.G * g.L * g.c / (g.L - g.c)) ≤
+          g.buyerLoss s) ∧
+    (∀ {β : Type} [Fintype β] (g : DisclosureGame β Unit),
+      g.c < g.L * (1 - g.G) →
+      g.DisclosurePBE (DisclosureGame.singletonInspection β) ∧
+      ∀ s, g.DisclosurePBE s →
+        g.claimedMinimum () < g.c ∧ g.buyerLoss s = g.c) ∧
+    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M) (t : M),
+      (∃ s, g.DisclosurePBE s ∧ s.good t = 1 ∧
+        g.buyerLoss s = g.claimedMinimum t) ↔
+      g.Safe t ∧ g.trapped t ≤ g.threshold) ∧
+    (∀ {β M : Type} [Fintype β] [Fintype M] (g : DisclosureGame β M)
+      (t u : M), g.B_imitate u = 0 → g.v t < g.v u →
+      ∀ s, g.DisclosurePBE s → s.accept u = 1 ∧ s.good t = 0) ∧
+    (∀ {β M : Type} [Fintype β] [Fintype M] [Nontrivial M]
+      (g : DisclosureGame β M) (t : M),
+      (∀ m, g.B_imitate t ≤ g.B_imitate m) →
+      ∃ s, g.DisclosurePBE s ∧ g.buyerLoss s = g.claimedMinimum t) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro β M _ _ g t ht s h
+    exact DisclosureGame.lower h t ht
+  · intro β _ g hc
+    exact DisclosureGame.singleton g hc
+  · intro β M _ _ g t
+    exact g.exact_target t
+  · intro β M _ _ g t u hu hv s h
+    exact g.unraveling hu hv s h
+  · intro β M _ _ _ g t ht
+    exact g.global_attainment t ht
 end
 
 end ActionSufficiency
